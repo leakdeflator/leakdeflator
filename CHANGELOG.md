@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Changed
+- The architecture diagram (`docs/images/architecture.svg`, and the F1 file built from it) shows all ten
+  checks, the optional script input and the script check beside the reviewer mode and the preprocessing check.
+- The user guide describes the three newest leaks, the script check ("found" and "possible") and the limits
+  measured in the final run; the README shows how to install from GitHub before the release.
+
 ### Added
 - The final run (E2, 12 December 2026): every result of the paper produced again, LeakBench from `0f5c950` and
   the comparison and the rest from `b07eb91` (the same `src/` and `benchmarks/leakbench/`), and compared with
@@ -16,6 +22,8 @@
   T3 and the LeakBench figures come from the judged run (`results/detection`).
 
 ### Fixed
+- At a window scale above 100% (150% on Windows), the text in boxes, drop-downs and tables stayed at 100%: the
+  Sun Valley theme's fonts now take the window's scale like the window's own fonts.
 - Yang et al.'s analysis and LeakageDetector run with their own Python first on PATH: their Pyright fork reads a
   script's imports with the `python` on PATH, and without imbalanced-learn there both missed the oversampling
   scripts.

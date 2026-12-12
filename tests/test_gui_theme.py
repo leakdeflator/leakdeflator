@@ -165,3 +165,23 @@ def test_the_theme_does_not_paint_over_our_colours():
         assert window.detect_button.cget("background") == theme.BACKGROUND
     finally:
         window.destroy()
+
+
+def test_the_boxes_text_follows_the_window_scale(monkeypatch):
+    """At 150% Windows scaling the text in boxes and drop-downs grows with the labels (WP6c, 12 December 2026)."""
+    pytest.importorskip("sv_ttk")
+    sizes = {}
+    for scale in ("1", "1.5"):
+        monkeypatch.setenv(theme.SCALE_VARIABLE, scale)
+        window = start_window(tkinter.Tk)
+        window.withdraw()
+        try:
+            assert theme.apply(window) == "sun-valley"
+            sizes[scale] = (tkfont.nametofont("SunValleyBodyFont", root=window).cget("size"),
+                            tkfont.nametofont("LDBody", root=window).cget("size"))
+            theme.apply(window)                      # applied again, the size does not grow again
+            assert tkfont.nametofont("SunValleyBodyFont", root=window).cget("size") == sizes[scale][0]
+        finally:
+            window.destroy()
+    assert sizes["1"][0] == -14 and sizes["1.5"][0] == -21
+    assert sizes["1.5"][1] == round(sizes["1"][1] * 1.5)
