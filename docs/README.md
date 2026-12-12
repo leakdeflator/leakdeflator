@@ -102,7 +102,8 @@ how many leaks will be fixed with your ticks, and which checks are waiting for y
 the inflation**.
 
 If you added a script, what was read in it has a panel of its own: those findings are reported and, where
-possible, measured apart; they are not among the fixes.
+possible, measured apart; they are not among the fixes. [The script check](#the-script-check) explains what is
+read in a script and what **found** and **possible** mean there.
 
 ![The third step: the inflation, the three scores and each leak's share](images/gui_results.png)
 
@@ -217,7 +218,16 @@ Tick **Include the input files** to put a copy of the inputs in the zip, so `rep
 | Hidden groups | an unmarked ID (such as age plus sex) links rows of the same person | nothing; it is searched for |
 | Temporal leakage | the model is tested on data older than some of its training data | the time column |
 | Target proxy | a column gives away the answer | your decision on each flagged column |
+| Missingness proxy | whether a cell is empty gives away the answer, for example a test ordered only for suspected patients | your decision on each flagged column |
+| ID leakage | a record number or sample name predicts the answer, for example when cases were numbered before controls | your decision on each flagged column |
+| Target encoding built with the test rows | a column holds each category's average answer, and that average was computed with the test rows included | nothing; the column is rebuilt from the training rows |
 | Oversampling before the split | synthetic rows (SMOTE) made from test rows are in training, or the reverse | nothing |
+
+The three columns that ask for your decision are never removed by LeakDeflator itself. A column's empty cells,
+a record number or a strong feature can be honest: the value may be empty, numbered or strong for the same
+reason when the model is used. Tick it only if that is not so. When a target-encoded column is found and the
+category column it was built from is no longer in the file, the column cannot be rebuilt; it is left out
+instead, and the corrected score is then on the cautious side.
 
 ### How two of the checks decide
 
@@ -244,21 +254,41 @@ hidden groups. So when you know the group column, give it: that is always better
 can also join several people into one group; the fix is then stricter than needed, and the corrected score is
 on the cautious side.
 
+### The script check
+
+If you add the script or notebook (`.py` or `.ipynb`) that made the result, LeakDeflator reads it for 16
+mistakes that only the code shows, such as preprocessing or feature selection fitted before the split,
+oversampling before the split, a test set used to choose between models, or a split that ignores groups or
+time. It reads the file; it does not run it.
+
+- **Found:** the code itself shows the mistake, for example a scaler fitted on all rows and the split made after.
+- **Possible:** the code points to the mistake but cannot prove it, for example a column whose name looks like a
+  record number, or a loop over models that may or may not be scored on the test set. Check these by hand.
+
+Script findings are reported, not fixed: LeakDeflator cannot change your code. For preprocessing and feature
+selection fitted before the split, it also runs the analysis both ways and reports the difference, outside
+the Shapley shares.
+
 ## Limits
 
-LeakDeflator reads data and split files, not code. So it does not see:
+These limits were measured on our benchmark (LeakBench) and in the comparison with other tools, in the final
+run of December 2026.
 
-- preprocessing or feature selection fitted on all the data (*Check the preprocessing* only estimates its
-  possible effect);
-- a test set used again and again to choose between models;
-- a test set that does not represent the real population (sampling bias).
-
-It also has known detection limits, measured on our benchmark (LeakBench):
-
-- it finds hidden groups in about half of the cases;
-- it finds target proxies in about four cases out of five (78%);
-- near copies are missed in very tightly packed data;
-- its oversampling check needs numeric features, and cannot assess a table made only of 0/1 columns.
+- **Leaks in the code are seen only when you add the script.** Without it, preprocessing or feature selection
+  fitted on all the data can only be estimated (*Check the preprocessing*), and a test set used again and again
+  to choose between models cannot be seen.
+- **The script check reads one file at a time** and follows the code by its names, not by running it. On 99
+  real notebooks labelled by other researchers it named 12 of 20 preprocessing leaks, where a full data-flow
+  analysis names 15.
+- **Hidden groups** are found in about half of the cases. When you know the group column, give it.
+- **Target proxies** are found in about four cases out of five (78%).
+- **Record numbers** that predict the answer are found by their own check in about two cases out of three; most
+  of the others are flagged by another check (as a target proxy). A column whose emptiness gives the answer away
+  is found in nine cases out of ten when the leak is strong, and in about half when it is weak.
+- **Near copies** are missed in very tightly packed data.
+- **Oversampling:** the check needs numeric features, and cannot assess a table made only of 0/1 columns.
+- **Sampling bias,** a test set that does not represent the real population, is not a leak LeakDeflator can
+  see.
 
 A missed leak cannot be measured, so its inflation is missing from the result.
 
