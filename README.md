@@ -4,7 +4,7 @@
 
 LeakDeflator audits a dataset and its train/test split for data leakage. It fixes each leak it finds, re-scores the model, and splits the inflation between the leakage types with Shapley values. It works from files alone, so it can audit work done in any language or tool, and its desktop interface needs no programming.
 
-> Status: early development (v0.1.0.dev0). The detectors, the re-scoring engine, the Shapley game with pairwise interactions, bootstrap confidence intervals, file loading, reproducible reports, reviewer mode, the command line and the desktop interface are in place.
+> Status: early development (v0.1.0.dev0), not yet released. The ten detectors, the script check, the re-scoring engine, the Shapley game with pairwise interactions, bootstrap confidence intervals, file loading, reproducible reports, reviewer mode, the command line and the desktop interface are in place, and the benchmark results are final (December 2026).
 
 **New here?** The [user guide](docs/README.md) explains everything in the desktop window, with screenshots, for
 people who do not program. The [examples](examples/README.md) are two real cases with their results.
@@ -14,8 +14,16 @@ authors work.
 
 ## Installation
 
+Until the first release is on PyPI, install it from GitHub:
+
 ```bash
-pip install leakdeflator            # core library (not on PyPI yet)
+pip install "leakdeflator[gui] @ git+https://github.com/leakdeflator/leakdeflator.git"
+```
+
+After the release:
+
+```bash
+pip install leakdeflator            # core library
 pip install "leakdeflator[gui]"     # with the desktop interface
 ```
 

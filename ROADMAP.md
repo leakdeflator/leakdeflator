@@ -55,9 +55,9 @@ Kadry. **Target:** a software paper in *SoftwareX*.
 
 ## Where we are
 
-The repository is `github.com/leakdeflator/leakdeflator` (moved on 10 December 2026, E1). `main` is at `acf6fca`
-(merge of PR #32). Under way: E2, the final run (this pull request); Report Draft 2 is with Dr. Kadry; next: E3,
-the release.
+The repository is `github.com/leakdeflator/leakdeflator` (moved on 10 December 2026, E1). `main` is at `b4a2a2d`
+(merge of PR #33, E2). Under way: WP6c, the documents (this pull request); then Report Draft 2 goes to Dr. Kadry.
+Mahdi tests the package on his PC (checklist in *WP6c plan v2*). The release (E3) waits for the paper step.
 
 | Pull request | Work package | Content |
 | --- | --- | --- |
@@ -86,7 +86,8 @@ the release.
 | #30 | Window | Mohammad: a question's heading wraps in a narrow window |
 | #31 | macOS | The macOS check blocks a merge again, now that it passes |
 | #32 | WP10c | leakr and BORG in the tool comparison, and its protocol (`benchmarks/compare/PROTOCOL.md`) |
-| (this pull request) | E2 | The final run: every result of the paper again from one commit per stage, compared with the committed ones; the strict proxy rule for every tool; LeakDeflator gets the script on the script cases; tables T4 and T5 |
+| #33 | E2 | The final run: every result of the paper again from one commit per stage, compared with the committed ones; the strict proxy rule for every tool; LeakDeflator gets the script on the script cases; tables T4 and T5 |
+| (this pull request) | WP6c | The documents brought up to `main`: architecture diagram, user guide, README; the boxes' text follows the window's scale (150% on Windows) |
 
 ---
 
@@ -184,18 +185,23 @@ desktop window. No separate note to him is needed.
   nine low items (branch `window-review-low`, *plan v3*), with the user guide and the screenshots. No number
   changes. #25 and #27 were merged before the other author had reviewed them; their decisions (D1–D4, E1–E4)
   and those of the low items (F1–F3) are listed in the pull requests for Mahdi to confirm or reverse.
-- [ ] Windows text size: look at the window on a Windows laptop at 150% display scaling (U26 of the review;
-  the scaling could only be tested by arithmetic on Linux). *Before:* the screenshots for the paper.
-- [ ] User guide (`docs/README.md`): the three new leaks in "What each leak means"; the confirmation of ID and
-  missingness columns; the "Script or notebook (optional)" field, what "found" and "possible" mean, and that
-  script findings are reported, not fixed; the new limits.
-- [ ] Screenshots retaken (`python docs/make_screenshots.py`; done for the new window in #21); the architecture
-  diagram gains the script check.
-- [ ] Taxonomy table (`benchmarks/compare/taxonomy.py`): LeakDeflator's cells for L1.2, L1.3 and test-set reuse
-  (now read from code), and for L2 (ID columns, missingness) and L1.2 (target encoding).
-- [ ] Paper assets: a table of the new leaks' judged run and a table of the script-check comparison, built by
-  `benchmarks/paper_assets.py` from their committed results.
-- [ ] README, examples and `benchmarks/README.md` checked against `main`.
+  *Confirmed by Mahdi on 12 December 2026: every decision is kept.*
+- [x] Windows text size at 150% display scaling (U26; WP6c, this pull request): drawn at scale 1.5 on a 1920x1080
+  screen. Nothing was cut off or overlapping, but the text in the boxes and drop-downs stayed at 100%: the Sun
+  Valley theme sets its fonts in pixels, which Windows does not enlarge. They now take the window's scale. The
+  look on a real Windows laptop is part of Mahdi's PC test (*WP6c plan v2*, section 4).
+- [x] User guide (`docs/README.md`; WP6c): the three new leaks in "What each leak means" and why their columns
+  are confirmed by the user; a section on the script check (what is read, "found" and "possible", reported not
+  fixed); the limits rewritten from the final run.
+- [x] Screenshots (WP6c): retaken on 12 December 2026; identical to those of #29 apart from a button's focus
+  ring, so they are kept. The architecture diagram (and F1 of the paper assets) shows all ten checks, the
+  script input and the script check; the report's own Figure 1 (TikZ) already did.
+- [x] Taxonomy table (`benchmarks/compare/taxonomy.py`): LeakDeflator's cells for the code-level and new leaks
+  (E2, #33).
+- [x] Paper assets: tables T4 (new leaks) and T5 (script check) (E2, #33).
+- [x] README, examples and `benchmarks/README.md` checked against `main` (WP6c): every command and script path
+  exists; the README shows how to install from GitHub until the release.
+- [ ] Mahdi's test on his PC, Windows, including 150% scaling (*WP6c plan v2*, section 4).
 
 ### Phase D: paper inputs
 
@@ -242,7 +248,7 @@ final numbers (*Report draft 1 review v2*).
   `CITATION.cff`, `README.md`, `docs/README.md` and this file, and removed the old-address exception from
   `tests/test_name.py`. Each author runs once:
   `git remote set-url origin https://github.com/leakdeflator/leakdeflator.git`.
-- [x] **E2. Final paper run** (this pull request; *E2 plan v2*, decisions G1 to G4) — run on 12 December 2026
+- [x] **E2. Final paper run** (#33; *E2 plan v2*, decisions G1 to G4) — run on 12 December 2026
   in the assistant's workspace, about 8 hours on 2 cores. Stage 1 (LeakBench `detection`, `detection_linear`,
   `paper`, `new_leaks` on all ten datasets, leave one dataset out, run times) from `0f5c950`; stage 2 (the
   7-tool comparison, the script comparison, oversampling robustness, false alarms, grouped CV, both examples,

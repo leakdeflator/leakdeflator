@@ -73,9 +73,13 @@ def px(size: float) -> int:
     return int(round(size * SCALE))
 
 
-SUN_VALLEY_FONTS = ("SunValleyCaptionFont", "SunValleyBodyFont", "SunValleyBodyStrongFont",
-                    "SunValleyBodyLargeFont", "SunValleySubtitleFont", "SunValleyTitleFont",
-                    "SunValleyTitleLargeFont", "SunValleyDisplayFont")
+# The Sun Valley theme's fonts and their sizes in pixels at 100% (sv-ttk's theme file). The boxes, drop-downs
+# and small buttons use them. They are given the window's scale like our own fonts, or at 150% Windows scaling
+# the text in the boxes would stay at 100% beside labels at 150% (found on 12 December 2026, WP6c).
+SUN_VALLEY_SIZES = {"SunValleyCaptionFont": 12, "SunValleyBodyFont": 14, "SunValleyBodyStrongFont": 14,
+                    "SunValleyBodyLargeFont": 18, "SunValleySubtitleFont": 20, "SunValleyTitleFont": 28,
+                    "SunValleyTitleLargeFont": 40, "SunValleyDisplayFont": 68}
+SUN_VALLEY_FONTS = tuple(SUN_VALLEY_SIZES)
 
 
 def has_sun_valley() -> bool:
@@ -184,7 +188,7 @@ def apply(root) -> str:
         for name in SUN_VALLEY_FONTS:
             font = tkfont.nametofont(name, root=root)
             weight = "bold" if "Semibold" in font.cget("family") or font.cget("weight") == "bold" else "normal"
-            font.configure(family=family, weight=weight)
+            font.configure(family=family, weight=weight, size=-px(SUN_VALLEY_SIZES[name]))
         look = "sun-valley"
     else:
         _plain(style)
