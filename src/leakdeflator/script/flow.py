@@ -75,6 +75,8 @@ class Estimator:
     fit_line: int = 0
     options: dict = field(default_factory=dict)
     transforms: bool = False    # its transform was used, so it acts as a transformer whatever its class
+    qualified: str = ""         # where its class was imported from, as the script wrote it
+    call: ast.Call | None = None    # the call that made it, for its settings (script/protocol.py)
 
     def learned_kind(self) -> str:
         return {"selector": "select", "resampler": "resample", "target_encoder": "target_encode"}.get(
@@ -252,6 +254,7 @@ class Flow:
         self.classes: dict[str, ast.ClassDef] = {}        # classes of the script's own, followed like functions
         self.objects: list[tuple[str, dict[str, Value]]] = []     # (class, fields) of every object made from them
         self.compares = False                 # scores on the test rows are held against each other somewhere
+        self.estimators: list[Estimator] = []     # every model and step the script makes, in order
         self.score_boxes: dict[str, int] = {}     # a list or dict -> how many test scores were put into it
         self.env: dict[str, Value] = {}
         self.events: list[Event] = []
@@ -933,7 +936,8 @@ class Flow:
     def new_estimator(self, qualified: str, node: ast.Call) -> Value:
         args, keywords = self.arguments(node)
         name = qualified.rsplit(".", 1)[-1]
-        estimator = Estimator(name, category_of(qualified), node.lineno)
+        estimator = Estimator(name, category_of(qualified), node.lineno, qualified=qualified, call=node)
+        self.estimators.append(estimator)
         inside = [v.estimator for v in self.flat([*args, *keywords.values()]) if v.kind == "estimator" and v.estimator]
         if estimator.category in ("pipeline", "transformer"):
             estimator.steps = inside

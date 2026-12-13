@@ -1,8 +1,9 @@
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 
 import numpy as np
+from sklearn.base import clone, is_classifier, is_regressor
 from sklearn.decomposition import PCA
 from sklearn.feature_selection import SelectKBest, f_classif, f_regression
 from sklearn.model_selection import KFold, StratifiedKFold
@@ -143,7 +144,8 @@ class StepEffect:
     delta: float | None = None
     delta_ci: tuple | None = None
     rows: str = ""          # the rows the two scores are computed on
-    stand_in: str = ""      # the step the tool ran in place of the script's own
+    stand_in: str = ""      # the step that was run: the tool's own of the same kind, or "your StandardScaler()"
+    model: str = ""         # the user's own model when it was rebuilt from the script; empty: the tool's model
     reason: str = ""        # why it was not measured
     note: str = ""          # what limits the number
 
@@ -160,7 +162,8 @@ def effect_sentence(effect: dict) -> str:
     def signed(value: float) -> str:
         return f"{round(value, 3) + 0.0:+.3f}"      # no "-0.000"
 
-    text = (f"Measured with the tool's own model ({effect['stand_in']}, {effect['rows']}): {effect['metric']} "
+    who = f"your own model, {effect['model']}" if effect.get("model") else "the tool's own model"
+    text = (f"Measured with {who} ({effect['stand_in']}, {effect['rows']}): {effect['metric']} "
             f"{effect['leaky']:.3f} with the step fitted too early, {effect['correct']:.3f} fitted correctly, "
             f"a difference of {signed(effect['delta'])}")
     if effect["delta_ci"] is not None:
@@ -168,9 +171,66 @@ def effect_sentence(effect: dict) -> str:
     return text + "." + (f" {effect['note']}" if effect.get("note") else "")
 
 
+def usable_step(own, family: str | None, notes: list):
+    """The user's own step as an object, when it was rebuilt and is a step this measurement can run."""
+    if own is None or family is None or "Imputer" in own.name:      # the tool's preparation already imputes
+        return None
+    built = own.build()
+    if built is None:
+        why = own.reason or "its settings do not fit the installed library"
+        notes.append(f"Your {own.name} was not rebuilt ({why}), so the tool's own step of the same kind was run.")
+    return built
+
+
+def usable_model(own, task, notes: list):
+    """The user's own model as an object, when it was rebuilt and can give what the score needs."""
+    if own is None:
+        return None
+    built = own.build()
+    if built is None:
+        why = own.reason or "its settings do not fit the installed library"
+        notes.append(f"Your {own.name} was not rebuilt ({why}), so the tool's own model was used.")
+    elif task == "regression" and not is_regressor(built) or task != "regression" and not is_classifier(built):
+        notes.append(f"Your {own.name} is not a model for this kind of target, so the tool's own model was used.")
+        built = None
+    elif task != "regression" and not hasattr(built, "predict_proba"):
+        notes.append(f"Your {own.name} gives no probabilities, which the score needs, so the tool's own model was used.")
+        built = None
+    return built
+
+
 def step_effect(state, task, metric, rule: str, step: str | None, model: str = "boosting",
-                n_boot: int = 500) -> StepEffect:
+                n_boot: int = 500, own_step=None, own_model=None) -> StepEffect:
     """Run a step both ways and compare the scores.
+
+    `own_step` and `own_model` are the user's own step and model, rebuilt from the script
+    (`leakdeflator.script.protocol`). When they are given and can be run, they are the ones measured; when one
+    of them cannot, the tool's own takes its place and the result says so. Nothing of the script is executed.
+    """
+    family = "select" if rule == "S2" else family_of(step)
+    notes: list[str] = []
+    built_step, built_model = usable_step(own_step, family, notes), usable_model(own_model, task, notes)
+    attempts = [(built_step, built_model), (built_step, None), (None, built_model), (None, None)]
+    for a_step, a_model in dict.fromkeys(attempts):
+        try:
+            effect = _step_effect(state, task, metric, rule, step, model, n_boot,
+                                  (own_step.text(), a_step) if a_step is not None else None,
+                                  (own_model.text(), a_model) if a_model is not None else None)
+            break
+        except Exception as error:       # the user's own part could not be run on these columns
+            if a_step is None and a_model is None:
+                raise
+            what = "step and model" if a_step is not None and a_model is not None else "step" if a_step is not None else "model"
+            notes.append(f"Your own {what} could not be run on the prepared columns ({type(error).__name__}), "
+                         f"so the tool's own was tried.")
+    if notes and effect.measured:
+        effect = replace(effect, note=" ".join(filter(None, [effect.note, *notes])))
+    return effect
+
+
+def _step_effect(state, task, metric, rule: str, step: str | None, model: str, n_boot: int,
+                 own_step: tuple | None, own_model: tuple | None) -> StepEffect:
+    """One measurement, with the tool's own step and model or with the user's (a text and an object each).
 
     S1 and S2: the step is fitted on all rows, as the script did, and on the training rows only. Both models
     are scored on the same test rows. S3: the step is fitted on all training rows before 5-fold
@@ -204,7 +264,7 @@ def step_effect(state, task, metric, rule: str, step: str | None, model: str = "
     else:
         parts = [(state.train_idx, state.test_idx)]
 
-    if family == "impute_scale":
+    if family == "impute_scale" and own_step is None:
         stand_in = "imputation and scaling"
         early, _ = new_steps()
         early.fit(X.iloc[all_rows])
@@ -218,7 +278,12 @@ def step_effect(state, task, metric, rule: str, step: str | None, model: str = "
         shared.fit(X.iloc[fit_rows])
         Z = np.asarray(shared.transform(X))
         width = Z.shape[1]
-        if family == "select":
+        if own_step is not None:
+            stand_in = f"your {own_step[0]}"
+
+            def new_step():
+                return clone(own_step[1])
+        elif family == "select":
             keep = min(20, max(1, width // 2))
             stand_in = f"SelectKBest keeping {keep} of {width} features"
             score_func = f_regression if task == "regression" else f_classif
@@ -243,6 +308,8 @@ def step_effect(state, task, metric, rule: str, step: str | None, model: str = "
     for train, held_out in parts:
         for name, transform in zip(("leaky", "correct"), both_ways(train)):
             _, estimator = new_steps()
+            if own_model is not None:
+                estimator = clone(own_model[1])
             estimator.fit(transform(X.iloc[train]), y[train])
             features = transform(X.iloc[held_out])
             if task == "regression":
@@ -260,10 +327,11 @@ def step_effect(state, task, metric, rule: str, step: str | None, model: str = "
     leaky, correct = together(predictions["leaky"]), together(predictions["correct"])
     leaky_score, correct_score = float(metric(leaky)), float(metric(correct))
     interval = paired_interval(metric, leaky, correct, state.rng(STREAM_BOOTSTRAP + 101), n_boot)
-    note = TREES_AND_SCALING if family == "impute_scale" and model == "boosting" else ""
+    note = TREES_AND_SCALING if family == "impute_scale" and model == "boosting" and own_model is None else ""
     return StepEffect(rule, step, family, True, metric=metric.name, leaky=leaky_score, correct=correct_score,
                       delta=float(metric.gain(leaky_score, correct_score)), delta_ci=interval,
-                      rows=ROWS_FOLDS if in_folds else ROWS_SPLIT, stand_in=stand_in, note=note)
+                      rows=ROWS_FOLDS if in_folds else ROWS_SPLIT, stand_in=stand_in, note=note,
+                      model=own_model[0] if own_model is not None else "")
 
 
 def folds_of(y, task, seed):

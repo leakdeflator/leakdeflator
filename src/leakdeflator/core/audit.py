@@ -446,6 +446,7 @@ class Audit:
         self.script_skipped = []         # notebook cells that are not valid Python and were not read
         self.script_effects = []         # what the S1 to S3 leaks of the script did to the score
         self.fingerprint = None          # which rows the scaled columns of the file were fitted on (not a check)
+        self.script_protocol = None      # the user's own steps and model, rebuilt from the script (never run)
         self._effect_of = {}             # (rule, step) -> StepEffect
 
     @classmethod
@@ -598,7 +599,7 @@ class Audit:
         Returns the linked findings (`leakdeflator.script.Linked`). They are reported, not fixed:
         the fix is in the user's code, and LeakDeflator does not run or change it.
         """
-        from leakdeflator.script import check, link, only_in_the_data
+        from leakdeflator.script import check, link, only_in_the_data, protocol_of
 
         if script is not None:
             self.sources["script"] = as_path(script)
@@ -611,6 +612,8 @@ class Audit:
         source = read(self.sources["script"])
         found = check(self.sources["script"], columns=list(self.state.data.columns), target=self.state.target)
         self.script_findings = link(found, self)
+        self.script_protocol = protocol_of(self.sources["script"], columns=list(self.state.data.columns),
+                                           target=self.state.target)
         self.script_only_in_data = only_in_the_data(found, self)
         self.script_places = {str(f.finding.line): source.where(f.finding.line) for f in self.script_findings}
         self.script_skipped = list(source.skipped)
@@ -639,7 +642,10 @@ class Audit:
             else:
                 try:
                     state = self.corrected_state() if state is None else state
-                    effect = step_effect(state, self.task, m, found.rule, found.step, model=model, n_boot=n_boot)
+                    own = self.script_protocol
+                    effect = step_effect(state, self.task, m, found.rule, found.step, model=model, n_boot=n_boot,
+                                         own_step=own.step(found.step, found.line) if own else None,
+                                         own_model=own.model if own else None)
                 except Exception as error:      # a number that cannot be computed must not stop the audit
                     effect = StepEffect(found.rule, found.step, None, False,
                                         reason=f"The measurement failed ({type(error).__name__}: {error}).")

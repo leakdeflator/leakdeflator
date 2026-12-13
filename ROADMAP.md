@@ -94,6 +94,7 @@ The repository is `github.com/leakdeflator/leakdeflator` (moved on 10 December 2
 | #37 | WP11, ticket 3 | Mohammad: the script check follows classes, their fields and methods |
 | #38 | WP11, ticket 4 | Mohammad: test scores are followed, so a comparison of them on the test rows is found |
 | #39 | WP11, ticket 5 | Mohammad: the preprocessing fingerprint, a scaler fitted on all rows seen in the saved file |
+| #40 | WP11, ticket 6 | Mohammad: rebuild, don't run: the script's own step and model measure the S1 to S3 effect |
 
 ---
 
@@ -276,8 +277,11 @@ run (E2), so table T5 keeps the final run's reader until both authors decide (G1
   over all rows and not over the training rows alone, or scaled to 0–1 with an end reached by test rows only;
   at least two columns. Kept apart from the checks (`Audit.fingerprint`), so `findings`, the game and every
   committed result are unchanged (G2). Not yet shown in a panel of its own in the window.
-- [ ] **Ticket 6. Rebuild, don't run:** S1 to S3 measured with the user's own step and model, rebuilt from the
-  script from an allow-list, nothing of the script executed.
+- [x] **Ticket 6. Rebuild, don't run** (#40, `script/protocol.py`): the S1 to S3 effect is measured with the
+  script's own step and model when they can be rebuilt from an allow-list with written-out settings; otherwise
+  the tool's own, with the reason. The user's step runs on the tool's prepared columns (imputed, scaled,
+  one-hot), not on the raw ones. Not done: pipelines rebuilt as a whole, the user's own split and metric, and
+  the comparison of the rebuilt score with a reported one (*plan v1*, step 4).
 - [ ] **Ticket 7. Results and documents:** the script comparison again as a development result, the "after" run
   of the third set, user guide.
 - [?] **Ticket 8. Code leaks as players of the Shapley game** — to decide by both authors (version 0.2). It

@@ -8,11 +8,12 @@ Nothing is run and nothing leaves the computer: the code is parsed with Python's
 """
 from .flow import Flow
 from .link import Linked, link, only_in_the_data
+from .protocol import Protocol, Rebuilt, read_protocol
 from .reader import Source, read
 from .rules import LEAKS, TITLES, ScriptFinding, apply
 
-__all__ = ["LEAKS", "TITLES", "Linked", "ScriptFinding", "Source", "check", "check_text", "link", "only_in_the_data",
-           "read"]
+__all__ = ["LEAKS", "TITLES", "Linked", "Protocol", "Rebuilt", "ScriptFinding", "Source", "check", "check_text", "link",
+           "only_in_the_data", "protocol_of", "protocol_of_text", "read"]
 
 
 def check_source(source: Source, columns=None, target: str | None = None, strict: bool = False) -> list[ScriptFinding]:
@@ -33,3 +34,18 @@ def check(path, columns=None, target: str | None = None) -> list[ScriptFinding]:
 def check_text(text: str, columns=None, target: str | None = None, strict: bool = False) -> list[ScriptFinding]:
     """The leaks found in code given as text."""
     return check_source(Source(text), columns, target, strict)
+
+
+def protocol_of_source(source: Source, columns=None, target: str | None = None) -> Protocol:
+    flow = Flow(source.tree(), columns=columns, target=target)
+    flow.run()
+    return read_protocol(flow)
+
+
+def protocol_of(path, columns=None, target: str | None = None) -> Protocol:
+    """The model and the steps a script uses, with their settings, read without running it."""
+    return protocol_of_source(read(path), columns, target)
+
+
+def protocol_of_text(text: str) -> Protocol:
+    return protocol_of_source(Source(text))
