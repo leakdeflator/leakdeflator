@@ -3,6 +3,12 @@
 ## [Unreleased]
 
 ### Added
+- The replay check (`benchmarks/run_replay_check.py`): six pairs of scripts run for real, leaky and repaired,
+  against what the audit replays without running them. With the script's own step and model the reported
+  effect is off by 0.014 AUC on average (0.040 with the stand-in); exact for four pairs, off by 0.04 for PCA
+  and for a random forest.
+- The script check follows a table it did not see being loaded (one later given to `train_test_split`, or one
+  on which `fillna`, `drop` and the like are called), and reads the Keras `Tokenizer` as a fitted step.
 - The script comparison after WP11 (`benchmarks/results/script_checks/after_wp11/`, development) and the
   third outside set's "after" run. On the judged set no notebook changes; on the 99 development notebooks
   the overlap false alarms fall from 6 to 1 of 91.
@@ -55,6 +61,8 @@
   T3 and the LeakBench figures come from the judged run (`results/detection`).
 
 ### Fixed
+- The script check no longer takes `X[:5]` for a split, a cluster score for an evaluation, or "tr" in a name
+  for training rows when the script has no "te".
 - The script check no longer says a model was "scored on rows it was trained on" when it was fitted on one
   part of a table and scored on another. When two parts are picked by filters the code does not relate, the
   finding is "possible", not "found".

@@ -151,6 +151,12 @@ OPPOSITES = {ast.Lt: ("lt", False), ast.GtE: ("lt", True), ast.Gt: ("gt", False)
              ast.Eq: ("eq", False), ast.NotEq: ("eq", True)}
 FITS = ("fit", "fit_transform", "fit_resample", "fit_predict", "partial_fit")
 INDEX_MAKERS = ("permutation", "randperm", "arange")
+CLUSTER_SCORES = ("silhouette_score", "silhouette_samples", "davies_bouldin_score", "calinski_harabasz_score")
+# calls only a table has: an object of unknown origin they are made on was a table all along
+SHAPERS = ("fillna", "dropna", "drop", "astype", "reset_index", "set_index", "sort_values", "merge")
+# a text tokenizer of Keras learns its vocabulary like a vectorizer does, under other method names
+OTHER_NAMES = {"fit_on_texts": "fit", "fit_on_sequences": "fit", "texts_to_sequences": "transform",
+               "texts_to_matrix": "transform", "sequences_to_matrix": "transform"}
 
 
 def mask_key(node) -> tuple[str, bool] | None:
@@ -209,6 +215,8 @@ def category_of(qualified: str) -> str:
     name = qualified.rsplit(".", 1)[-1]
     if name in ("Pipeline", "make_pipeline"):
         return "pipeline"
+    if name == "Tokenizer" and "keras" in qualified:
+        return "transformer"
     if name in ("ColumnTransformer", "make_column_transformer", "FeatureUnion", "make_union"):
         return "transformer"
     if any(part in qualified for part in SPLITTING_MODULES):
@@ -264,6 +272,16 @@ class Flow:
         self.target_columns = self.find_target_columns() | ({target} if target else set())
         self.chooses = self.finds_chooser()
         self.complements = self.find_complements()      # mask -> (the side that trains, was it a guess)
+        # X[:5] alone is a look at the first rows; X[:n] counts as a cut when X[n:] is used too, or n is not a small number
+        slices = [n.slice for n in ast.walk(self.tree) if isinstance(n, ast.Subscript) and isinstance(n.slice, ast.Slice)]
+        self.cut_ends = {ast.dump(s.lower) for s in slices if s.lower is not None and s.upper is None}
+        every_word = set().union(*[words(getattr(n, "id", getattr(n, "attr", ""))) for n in ast.walk(self.tree)
+                                   if isinstance(n, (ast.Name, ast.Attribute))] or [set()])
+        # "tr" and "te" are read as train and test only when the script has both sides (X_tr is also "X transformed")
+        self.short_roles = {"tr", "te"} <= every_word
+        self.split_names = {a.id for n in ast.walk(self.tree) if isinstance(n, ast.Call)
+                            and getattr(n.func, "attr", getattr(n.func, "id", "")) == "train_test_split"
+                            for a in n.args if isinstance(a, ast.Name)}      # what is split is a table
 
     # ---- set-up
 
@@ -549,6 +567,8 @@ class Flow:
     def assign(self, target, value: Value, node) -> None:
         if isinstance(target, ast.Name):
             self.pieces.discard(target.id)
+            if value.kind == "other" and target.id in self.split_names:
+                value = self.table_after_all(target.id, value)       # it is given to train_test_split further down
             self.env[target.id] = self.named(target.id, value, node)
         elif isinstance(target, (ast.Tuple, ast.List)):
             parts = value.items if value.kind == "tuple" and len(value.items) == len(target.elts) else None
@@ -630,9 +650,18 @@ class Flow:
             self.score_boxes[name] = self.score_boxes.get(name, 0) + 1
             self.compares = self.compares or self.score_boxes[name] > 1
 
+    def table_after_all(self, name: str, value: Value) -> Value:
+        """An object the reader did not see being loaded turns out to be a table: all rows, unless its name says a part."""
+        self.origins += 1
+        made = Value("data", role_from_name(name) or ALL, origin=self.origins, whole=True, learned=value.learned)
+        self.env[name] = made
+        return made
+
     def named(self, name: str, value: Value, node) -> Value:
         """Give a split output, or a part cut out of the full table, the role its name states."""
         said = role_from_name(name)
+        if said is not None and not self.short_roles and words(name) & {"tr", "te"} and not words(name) & {"train", "test"}:
+            said = None
         if value.data() and value.loaded:       # X_train, X_test = pickle.load(file): the names say which part
             value = replace(value, loaded=False)
             if said is not None:
@@ -791,6 +820,10 @@ class Flow:
             return result           # a slice of one row or column is not a cut of the table
         if isinstance(rows_node, ast.Slice) and base.role in (ALL, UNKNOWN):
             # X[:n] and X[n:]: a cut by position; the first part trains, the rest tests
+            peek = (rows_node.lower is None and isinstance(constant(rows_node.upper), int)
+                    and 0 <= constant(rows_node.upper) < 100 and ast.dump(rows_node.upper) not in self.cut_ends)
+            if peek:
+                return replace(result, subset=True)          # the first few rows, looked at and not trained on
             if (rows_node.lower is None) != (rows_node.upper is None) and rows_node.step is None:
                 part = TRAIN if rows_node.lower is None else TEST
                 self.event("split", node, base, how="position", parts=(part,), shuffle=False)
@@ -834,6 +867,8 @@ class Flow:
             base = self.value(function.value)
             if base.kind == "object":
                 return self.call_method(base, function.attr, node)
+            if base.kind == "other" and function.attr in SHAPERS and isinstance(function.value, ast.Name):
+                base = self.table_after_all(function.value.id, base)
             args, keywords = self.arguments(node)
             if function.attr in ("append", "extend", "add", "update") and isinstance(function.value, ast.Name):
                 self.keep_score(function.value.id, args)
@@ -997,6 +1032,8 @@ class Flow:
             cut = self.cut_in_sections(args[0], node)
             if cut is not None:
                 return cut
+        if qualified.startswith("sklearn.metrics") and name in CLUSTER_SCORES:
+            return Value()          # how well clusters hold together: there is no held-out part to speak of
         if qualified.startswith("sklearn.metrics") and name not in ("make_scorer", "get_scorer"):
             return self.evaluation(node, args, None)
         if qualified == "sklearn.utils.resample":
@@ -1105,6 +1142,7 @@ class Flow:
     def estimator_method(self, estimator: Estimator, method: str, node, args, keywords) -> Value:
         table = args[0] if args else keywords.get("X", Value())
         this = Value("estimator", estimator=estimator)
+        method = OTHER_NAMES.get(method, method)
         if estimator.category == "splitter":
             if method == "split":
                 return Value("folds", estimator=estimator, of=table if table.data() else Value())
