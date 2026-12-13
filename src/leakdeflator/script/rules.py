@@ -207,7 +207,11 @@ def apply(flow: Flow) -> list[ScriptFinding]:
             continue
         fitted = event.detail["fitted"]
         line = event.detail["fit_line"]
-        if overlap(event):
+        if overlap(event) and other_part(fitted, event.value):
+            report("S9", line, f"The model is trained on some of the rows (line {line}) and scored on line "
+                               f"{event.line} on rows picked another way. If the two parts share rows, the score is "
+                               f"too high.", "possible")
+        elif overlap(event):
             report("S9", line, f"The model is trained on all rows (line {line}) and scored on line {event.line} on "
                                f"rows that were among them.")
         elif (fitted.role == TRAIN and event.value.role == TRAIN and not event.value.fold
@@ -328,6 +332,12 @@ def overlap(event: Event) -> bool:
     """The model was fitted on all rows and is scored on some of them."""
     fitted = event.detail.get("fitted")
     return fitted is not None and fitted.role == ALL and event.value.role in (ALL, TRAIN, TEST, VAL)
+
+
+def other_part(fitted, scored) -> bool:
+    """Both are parts of the table picked by different masks: whether they share rows cannot be read from the code."""
+    return bool(fitted.subset and scored.subset and fitted.role == ALL and scored.role == ALL
+                and fitted.part and scored.part and fitted.part != scored.part)
 
 
 def transformer(estimator) -> bool:

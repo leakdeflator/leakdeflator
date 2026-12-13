@@ -90,6 +90,7 @@ The repository is `github.com/leakdeflator/leakdeflator` (moved on 10 December 2
 | #33 | E2 | The final run: every result of the paper again from one commit per stage, compared with the committed ones; the strict proxy rule for every tool; LeakDeflator gets the script on the script cases; tables T4 and T5 |
 | #34 | WP6c | The documents brought up to `main`: architecture diagram, user guide, README; the boxes' text follows the window's scale (150% on Windows) |
 | #35 | WP11, ticket 1 | Mohammad: a third outside set for the script check, fixed with its "before" run before the reader changes |
+| #36 | WP11, ticket 2 | Mohammad: the script check sees splits written by hand and parts loaded from files |
 
 ---
 
@@ -256,8 +257,11 @@ run (E2), so table T5 keeps the final run's reader until both authors decide (G1
   rules in `benchmarks/results/script_checks/third_set_rules.md`, fixed before the reader changes. 3 of the 19
   are among the 99 and are left out. The reader before WP11: preprocessing 10 of 13 found (12 with
   "possible"), overlap 3 of 5.
-- [ ] **Ticket 2. Splits written by hand** (boolean masks, permutations, `np.split`), and no S9 when a model is
-  scored on another part of the table.
+- [x] **Ticket 2. Splits written by hand** (#36): masks and their negation, opposite comparisons, a column
+  that names the part, permutations, `train_test_split` on row numbers, `np.split`; parts loaded from a file
+  take the role their names state. S9 is "possible" when two parts are picked by unrelated filters (G3).
+  Development result on the 99 notebooks: overlap false alarms 1 of 91 (6 before), preprocessing 13 of 20
+  (12 before); the five false alarms that went were parts loaded from files, not masks.
 - [ ] **Ticket 3. Classes:** methods and fields are followed.
 - [ ] **Ticket 4. Test rows used more than once:** wider S11, conditions fixed in the plan.
 - [ ] **Ticket 5. Preprocessing fingerprint in the data:** a scaler fitted on all rows seen in the saved file.

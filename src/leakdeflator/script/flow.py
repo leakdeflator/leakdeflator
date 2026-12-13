@@ -109,6 +109,10 @@ class Value:
     derived: frozenset = frozenset()    # (column, line) of columns computed from the target
     row_number: int = 0       # the line where reset_index() turned the row number into a column
     cut: int = 0              # the line of the split this part came out of
+    part: tuple = ()          # which rows a mask or filter picked, so two parts can be told apart
+    hand: bool = False        # an index built by hand: a permutation, a range, the output of a split
+    guessed: bool = False     # its role comes from the order of the code alone, not from a name or a use
+    loaded: bool = False      # just read from a file whose path does not say which part it holds
 
     def data(self) -> bool:
         return self.kind == "data"
@@ -137,6 +141,56 @@ def words(name: str) -> set[str]:
 
 def looks_like(name: str, vocabulary: set[str]) -> bool:
     return bool(words(name) & vocabulary)
+
+
+OPPOSITES = {ast.Lt: ("lt", False), ast.GtE: ("lt", True), ast.Gt: ("gt", False), ast.LtE: ("gt", True),
+             ast.Eq: ("eq", False), ast.NotEq: ("eq", True)}
+FITS = ("fit", "fit_transform", "fit_resample", "fit_predict", "partial_fit")
+INDEX_MAKERS = ("permutation", "randperm", "arange")
+
+
+def mask_key(node) -> tuple[str, bool] | None:
+    """Which rows a mask picks, and whether it is the negated one: m and ~m, a < t and a >= t are complements."""
+    negated = False
+    while isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.Invert, ast.Not)):
+        negated, node = not negated, node.operand
+    if isinstance(node, ast.Compare):
+        if len(node.ops) != 1 or type(node.ops[0]) not in OPPOSITES:
+            return None
+        word, flipped = OPPOSITES[type(node.ops[0])]
+        other = node.comparators[0]
+        if word == "eq" and isinstance(constant(other), bool):      # m == False
+            return ast.dump(node.left), negated != flipped != (constant(other) is False)
+        return f"{ast.dump(node.left)} {word} {ast.dump(other)}", negated != flipped
+    if isinstance(node, (ast.Name, ast.Attribute, ast.Call, ast.BoolOp, ast.Subscript)):
+        return ast.dump(node), negated
+    return None
+
+
+def flag_role(node) -> str | None:
+    """data["part"] == "train", data.is_train == 1: a column of the file says which part a row is in."""
+    if not (isinstance(node, ast.Compare) and len(node.ops) == 1 and isinstance(node.ops[0], ast.Eq)):
+        return None
+    left, value = node.left, constant(node.comparators[0])
+    if isinstance(value, str):
+        return ROLE_WORDS.get(value.strip().lower())
+    column = left.attr if isinstance(left, ast.Attribute) else constant(getattr(left, "slice", None))
+    said = next((ROLE_WORDS[w] for w in sorted(words(column)) if w in ROLE_WORDS), None) if isinstance(column, str) else None
+    if said is None or value not in (0, 1) or isinstance(value, float):
+        return None
+    if value == 1:
+        return said
+    return TEST if said == TRAIN else TRAIN
+
+
+def rows_of(node) -> ast.AST | None:
+    """The row selector of X[rows], X.loc[rows], X.iloc[rows, :], also under .copy() or .values."""
+    while isinstance(node, (ast.Call, ast.Attribute)):
+        node = node.func if isinstance(node, ast.Call) else node.value
+    if not isinstance(node, ast.Subscript):
+        return None
+    index = node.slice
+    return index.elts[0] if isinstance(index, ast.Tuple) and index.elts else index
 
 
 def role_from_name(name: str) -> str | None:
@@ -200,6 +254,7 @@ class Flow:
         self.origins = 0
         self.target_columns = self.find_target_columns() | ({target} if target else set())
         self.chooses = self.finds_chooser()
+        self.complements = self.find_complements()      # mask -> (the side that trains, was it a guess)
 
     # ---- set-up
 
@@ -259,6 +314,74 @@ class Flow:
             if isinstance(node, ast.Attribute) and node.attr in ("best_params_", "best_estimator_", "best_score_"):
                 return True
         return False
+
+    def find_complements(self) -> dict[str, tuple[bool, bool]]:
+        """Masks used together with their negation: a split written by hand, and the side that trains.
+
+        The names the two parts are given decide the side, then the part a model is fitted on, then for a
+        comparison the smaller values; the order of the code decides last, and is marked as a guess. When
+        models are fitted on both parts and no name says which is which, the two parts are not a split.
+        """
+        names: dict[str, dict[bool, set]] = {}       # mask -> side -> the names its parts were given
+        first: dict[str, tuple] = {}                 # mask -> (line, column, side) of its first use
+        for node in ast.walk(self.tree):
+            if isinstance(node, ast.Subscript):
+                key = mask_key(rows_of(node))
+                if key is not None:
+                    names.setdefault(key[0], {}).setdefault(key[1], set())
+                    place = (node.lineno, node.col_offset, key[1])
+                    first[key[0]] = min(first.get(key[0], place), place)
+            if not isinstance(node, ast.Assign):
+                continue
+            for target in node.targets:
+                pairs = [(target, node.value)]
+                if isinstance(target, ast.Tuple) and isinstance(node.value, ast.Tuple) and len(target.elts) == len(node.value.elts):
+                    pairs = list(zip(target.elts, node.value.elts))
+                for name, value in pairs:
+                    key = mask_key(rows_of(value)) if rows_of(value) is not None else None
+                    if key is not None and isinstance(name, ast.Name):
+                        names.setdefault(key[0], {}).setdefault(key[1], set()).add(name.id)
+        fitted: dict[str, set] = {}                  # mask -> the sides something is fitted on
+        for node in ast.walk(self.tree):
+            if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr in FITS):
+                continue
+            used = {n.id for a in node.args for n in ast.walk(a) if isinstance(n, ast.Name)}
+            inline = [mask_key(rows_of(n)) for a in node.args for n in ast.walk(a) if isinstance(n, ast.Subscript)]
+            for mask, sides in names.items():
+                for side, given in sides.items():
+                    if given & used or (mask, side) in inline:
+                        fitted.setdefault(mask, set()).add(side)
+        out = {}
+        for mask, sides in names.items():
+            if len(sides) != 2:
+                continue
+            said = {side: {role_from_name(n) for n in given} - {None} for side, given in sides.items()}
+            by_name = [side if TRAIN in roles else not side for side, roles in said.items() if roles]
+            if by_name:
+                out[mask] = (by_name[0], False)
+            elif len(fitted.get(mask, ())) == 1:
+                out[mask] = (next(iter(fitted[mask])), False)
+            elif len(fitted.get(mask, ())) == 2:
+                continue                                  # a model for each part: two groups, not a split
+            elif " lt " in mask or " gt " in mask:
+                out[mask] = (" gt " in mask, False)       # the smaller values, the earlier dates, train
+            else:
+                out[mask] = (first[mask][2], True)
+        return out
+
+    def cut_by_mask(self, rows_node, base: Value, result: Value, node) -> Value | None:
+        """X[mask] where the script also uses X[~mask], or where a column says which part a row is in."""
+        if base.role not in (ALL, UNKNOWN) or base.fold:
+            return None
+        key = mask_key(rows_node)
+        role, guessed = flag_role(rows_node), False
+        if role is None and key is not None and key[0] in self.complements:
+            trains, guessed = self.complements[key[0]]
+            role = TRAIN if key[1] == trains else TEST
+        if role is None:
+            return None
+        self.event("split", node, base, how="mask", parts=(role,), shuffle=False)
+        return replace(result, role=role, subset=True, cut=node.lineno, guessed=guessed, part=("mask", *(key or ())))
 
     def run(self) -> list[Event]:
         self.block(self.tree.body)
@@ -447,10 +570,14 @@ class Flow:
     def named(self, name: str, value: Value, node) -> Value:
         """Give a split output, or a part cut out of the full table, the role its name states."""
         said = role_from_name(name)
+        if value.data() and value.loaded:       # X_train, X_test = pickle.load(file): the names say which part
+            value = replace(value, loaded=False)
+            if said is not None:
+                return replace(value, role=said, split_out=False)
         if not value.data() or said is None:
             return replace(value, split_out=False) if value.data() else value
-        if value.split_out and said != value.role and not value.fold:
-            return replace(value, role=said, split_out=False)
+        if (value.split_out or value.guessed) and said != value.role and not value.fold:
+            return replace(value, role=said, split_out=False, guessed=False)
         if value.subset and value.role in (ALL, UNKNOWN):
             self.event("split", node, value, how="subset", parts=(said,))
             return replace(value, role=said, split_out=False, cut=node.lineno)
@@ -564,6 +691,10 @@ class Flow:
         rows = index.items[0] if index.kind == "tuple" and index.items else index
         if base.kind == "groupby":
             return replace(base, column=(strings(index_node) or [None])[0])
+        if base.kind == "index" and base.hand and base.role in (ALL, UNKNOWN) and isinstance(rows_node, ast.Slice):
+            # order[:n] and order[n:] of a permutation: the first part trains, the rest tests
+            if (rows_node.lower is None) != (rows_node.upper is None) and rows_node.step is None:
+                return replace(base, role=TRAIN if rows_node.lower is None else TEST, cut=node.lineno)
         if base.kind in ("stat", "prediction", "index", "window"):
             return replace(base, learned=base.learned | index.learned)
         if not base.data():
@@ -579,7 +710,12 @@ class Flow:
                           and columns_node.upper is None)
             result = replace(result, whole=result.whole and everything)      # .loc[rows, columns]
         if rows.kind == "index" and rows.role in (TRAIN, TEST, VAL):
+            if rows.hand and base.role in (ALL, UNKNOWN):      # the table is cut here, by rows chosen by hand
+                self.event("split", node, base, how="index", parts=(rows.role,), shuffle=True)
             return replace(result, role=rows.role, fold=rows.fold, subset=True, cut=rows.cut or result.cut)
+        cut = self.cut_by_mask(rows_node, base, result, node)
+        if cut is not None:
+            return cut
         if isinstance(rows_node, ast.Slice) and isinstance(node.value, ast.Name) and node.value.id in self.pieces:
             return result           # a slice of one row or column is not a cut of the table
         if isinstance(rows_node, ast.Slice) and base.role in (ALL, UNKNOWN):
@@ -590,7 +726,7 @@ class Flow:
                 return replace(result, role=part, subset=True, cut=node.lineno)
             return replace(result, subset=True)
         if isinstance(rows_node, (ast.Compare, ast.BoolOp, ast.UnaryOp)) or rows.kind == "data":
-            result = replace(result, subset=True)       # a mask picks some of the rows
+            result = replace(result, subset=True, part=("mask", *(mask_key(rows_node) or (ast.dump(rows_node),))))
         elif not isinstance(index_node, (ast.Slice, ast.Tuple)) and not isinstance(text, str):
             result = replace(result, whole=False)       # a list of columns, or names this reader cannot see
         # columns picked with something learned from the rows (a support mask, the best-correlated names)
@@ -646,6 +782,8 @@ class Flow:
 
     def builtin(self, name: str, node: ast.Call) -> Value:
         args, _ = self.arguments(node)
+        if name == "range":
+            return Value("index", hand=True)
         if name == "next" and args:
             return self.fold_parts(args[0], node) if args[0].kind == "folds" else args[0]
         if name in ("enumerate", "zip", "list", "tuple", "reversed", "sorted", "iter"):
@@ -766,9 +904,20 @@ class Flow:
             role = next((r for word, r in (("train", TRAIN), ("test", TEST), ("valid", VAL)) if word in path), ALL)
             if "parse_dates" in keywords:
                 self.time_marks.append((node.lineno, "parse_dates"))
-            return Value("data", role, origin=self.origins, whole=name in READERS)
+            asked = keywords.get("split", keywords.get("subset", Value())).constant      # load(..., split="train")
+            if role == ALL and isinstance(asked, str):
+                role = ROLE_WORDS.get(asked.strip().lower(), ALL)
+            return Value("data", role, origin=self.origins, whole=name in READERS, loaded=role == ALL)
         if name in JOINERS:
             return self.join(args, keywords, node)
+        if name in INDEX_MAKERS and library in ("numpy", "torch"):
+            return Value("index", hand=True)
+        if args and args[0].kind == "index" and args[0].hand:       # shuffle(order), np.array(order), sample(rows, k)
+            return args[0]
+        if name in ("split", "array_split") and library == "numpy" and args and args[0].kind in ("data", "index"):
+            cut = self.cut_in_sections(args[0], node)
+            if cut is not None:
+                return cut
         if qualified.startswith("sklearn.metrics") and name not in ("make_scorer", "get_scorer"):
             self.evaluation(node, args, None)
             return Value()
@@ -794,9 +943,22 @@ class Flow:
             return self.statistic(args[0], name, node, keywords, args[1:])
         return self.pass_through(args, learn_from_all=library in ("numpy", "pandas", "scipy"))
 
+    def cut_in_sections(self, table: Value, node: ast.Call) -> Value | None:
+        """np.split(X, [n]) and np.split(X, [n, m]): the first section trains, the last one tests."""
+        sections = node.args[1] if len(node.args) > 1 else None
+        count = len(sections.elts) + 1 if isinstance(sections, (ast.List, ast.Tuple)) else constant(sections)
+        parts = {2: (TRAIN, TEST), 3: (TRAIN, VAL, TEST)}.get(count)
+        if parts is None or table.role not in (ALL, UNKNOWN):
+            return None
+        if table.kind == "index":
+            return Value("tuple", items=tuple(replace(table, role=part, hand=True, cut=node.lineno) for part in parts))
+        self.event("split", node, table, how="position", parts=parts, shuffle=False)
+        return Value("tuple", items=tuple(replace(table, role=part, subset=True, column=None, cut=node.lineno)
+                                          for part in parts))
+
     def train_test_split(self, node: ast.Call) -> Value:
         args, keywords = self.arguments(node)
-        tables = [a for a in args if a.kind in ("data", "other", "prediction")]
+        tables = [a for a in args if a.kind in ("data", "other", "prediction", "index")]
         shuffle = keywords.get("shuffle", Value("constant", constant=True)).constant is not False
         first = next((t for t in tables if t.data()), Value())
         parts = (TRAIN, VAL) if first.role == TRAIN else (VAL, TEST) if first.role == TEST else (TRAIN, TEST)
@@ -806,6 +968,9 @@ class Flow:
                            groups=False, stratify="stratify" in keywords)
         items = []
         for table in tables:
+            if table.kind == "index":       # row numbers are split, and the tables are cut with them afterwards
+                items += [replace(table, role=part, hand=True, fold=False, cut=node.lineno) for part in parts]
+                continue
             table = table if table.data() else Value("data", first.role, origin=first.origin)
             items += [replace(table, role=part, split_out=True, subset=True, column=None, cut=node.lineno)
                       for part in parts]
@@ -868,13 +1033,13 @@ class Flow:
         if method in ("fit", "fit_transform", "fit_resample", "fit_predict"):
             estimator.fitted, estimator.fit_line = table, node.lineno
             if method == "fit_resample":
-                if table.role in HELD_OUT and not table.fold:
+                if table.role in HELD_OUT and not table.fold and not table.guessed:
                     self.event("held_out_resample", node, table, estimator)
                 learned = table.learned | {Learned("resample", table.role, node.lineno, estimator.name, table.fold)}
                 target = args[1] if len(args) > 1 else Value("data", table.role)
                 return Value("tuple", items=(replace(table, learned=learned, column=None),
                                              replace(target, role=table.role, learned=target.learned | learned)))
-            if table.role in HELD_OUT and not table.fold:
+            if table.role in HELD_OUT and not table.fold and not table.guessed:
                 self.event("held_out_fit", node, table, estimator, method=method)
             if method == "fit_transform":
                 estimator.transforms = True
