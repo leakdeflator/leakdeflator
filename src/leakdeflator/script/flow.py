@@ -251,6 +251,8 @@ class Flow:
         self.functions: dict[str, ast.FunctionDef] = {}
         self.classes: dict[str, ast.ClassDef] = {}        # classes of the script's own, followed like functions
         self.objects: list[tuple[str, dict[str, Value]]] = []     # (class, fields) of every object made from them
+        self.compares = False                 # scores on the test rows are held against each other somewhere
+        self.score_boxes: dict[str, int] = {}     # a list or dict -> how many test scores were put into it
         self.env: dict[str, Value] = {}
         self.events: list[Event] = []
         self.loops: list[int] = []
@@ -552,6 +554,8 @@ class Flow:
         elif isinstance(target, ast.Starred):
             self.assign(target.value, value, node)
         elif isinstance(target, ast.Subscript):
+            if isinstance(target.value, ast.Name):
+                self.keep_score(target.value.id, [value])
             # X[columns] = ..., data["new"] = ..., X.loc[:, columns] = ...: the table takes in what the value learned
             kept, key = self.holder(target.value) or ({}, "")
             if kept.get(key, Value()).data():
@@ -613,6 +617,16 @@ class Flow:
         static = any(getattr(d, "id", "") == "staticmethod" for d in function.decorator_list)
         return self.inline_with(function, args if static else [owner, *args], keywords)
 
+    def test_scores(self, values) -> int:
+        """How many of the values are scores computed on the test rows."""
+        return sum(v.kind == "score" and v.role == TEST and not v.fold for v in self.flat(values))
+
+    def keep_score(self, name: str, values) -> None:
+        """scores[name] = ..., scores.append(...): two test scores in one place are there to be compared."""
+        if self.test_scores(values):
+            self.score_boxes[name] = self.score_boxes.get(name, 0) + 1
+            self.compares = self.compares or self.score_boxes[name] > 1
+
     def named(self, name: str, value: Value, node) -> Value:
         """Give a split output, or a part cut out of the full table, the role its name states."""
         said = role_from_name(name)
@@ -638,10 +652,11 @@ class Flow:
             return Value("constant", constant=node.value)
         if isinstance(node, ast.Name):
             return self.env.get(node.id, Value())
-        if isinstance(node, (ast.Tuple, ast.List, ast.Set)):
-            return Value("tuple", items=tuple(self.value(e) for e in node.elts))
-        if isinstance(node, ast.Dict):
-            return Value("tuple", items=tuple(self.value(v) for v in node.values if v is not None))
+        if isinstance(node, (ast.Tuple, ast.List, ast.Set, ast.Dict)):
+            parts = node.values if isinstance(node, ast.Dict) else node.elts
+            made = Value("tuple", items=tuple(self.value(e) for e in parts if e is not None))
+            self.compares = self.compares or self.test_scores([made]) > 1      # [acc_a, acc_b]: a comparison
+            return made
         if isinstance(node, ast.Starred):
             return self.value(node.value)
         if isinstance(node, ast.Attribute):
@@ -660,6 +675,7 @@ class Flow:
             sides = [self.value(node.left), *[self.value(c) for c in node.comparators]]
             if any(v.kind == "prediction" for v in sides) and any(v.data() for v in sides):
                 self.evaluation(node, sides, None)        # predictions held against the true values
+            self.compares = self.compares or self.test_scores(sides) > 1         # acc_a > acc_b
             return self.combine(sides)
         if isinstance(node, ast.IfExp):
             return self.combine([self.value(node.body), self.value(node.orelse), self.value(node.test)])
@@ -696,7 +712,9 @@ class Flow:
                 if value.kind == kind:
                     return replace(value, learned=learned, target=any(v.target for v in values if v.data()),
                                    column=None, derived=frozenset().union(*[v.derived for v in values]))
-        return Value(learned=learned) if learned else Value()
+        if not learned:
+            return next((v for v in values if v.kind == "score"), Value())      # acc * 100 is still the score
+        return Value(learned=learned)
 
     def attribute(self, node: ast.Attribute) -> Value:
         base = self.value(node.value)
@@ -734,6 +752,8 @@ class Flow:
             if isinstance(position, int) and -len(base.items) <= position < len(base.items):
                 return base.items[position]
             return base.items[0] if base.items else Value()
+        if base.kind == "score":
+            return base                 # model.evaluate(...)[1]
         rows_node = index_node.elts[0] if isinstance(index_node, ast.Tuple) and index_node.elts else index_node
         index = self.value(index_node) if not isinstance(index_node, ast.Slice) else Value()
         rows = index.items[0] if index.kind == "tuple" and index.items else index
@@ -812,6 +832,8 @@ class Flow:
             if base.kind == "object":
                 return self.call_method(base, function.attr, node)
             args, keywords = self.arguments(node)
+            if function.attr in ("append", "extend", "add", "update") and isinstance(function.value, ast.Name):
+                self.keep_score(function.value.id, args)
             if function.attr == "pop" and isinstance(function.value, ast.Name) and base.data():
                 self.take_out(function.value.id, strings(node), node)
             if base.kind == "estimator" and base.estimator is not None:
@@ -833,6 +855,10 @@ class Flow:
         args, _ = self.arguments(node)
         if name == "range":
             return Value("index", hand=True)
+        if name in ("max", "min", "sorted") and self.test_scores(args) > 1:
+            self.compares = True
+        if name in ("round", "float", "abs") and args and args[0].kind == "score":
+            return args[0]
         if name == "next" and args:
             return self.fold_parts(args[0], node) if args[0].kind == "folds" else args[0]
         if name in ("enumerate", "zip", "list", "tuple", "reversed", "sorted", "iter"):
@@ -968,8 +994,7 @@ class Flow:
             if cut is not None:
                 return cut
         if qualified.startswith("sklearn.metrics") and name not in ("make_scorer", "get_scorer"):
-            self.evaluation(node, args, None)
-            return Value()
+            return self.evaluation(node, args, None)
         if qualified == "sklearn.utils.resample":
             table = self.pass_through(args)
             if keywords.get("replace", Value("constant", constant=True)).constant is not False and table.data():
@@ -1056,8 +1081,8 @@ class Flow:
                 result = replace(result, learned=learned | {Learned("copy", role, node.lineno, "rows added again")})
         return result
 
-    def evaluation(self, node, args: list[Value], estimator: Estimator | None, rows: Value | None = None) -> None:
-        """A score is computed: by which model, on which rows."""
+    def evaluation(self, node, args: list[Value], estimator: Estimator | None, rows: Value | None = None) -> Value:
+        """A score is computed: by which model, on which rows. The score comes back, so its uses can be followed."""
         values = self.flat(args)
         prediction = next((v for v in values if v.kind == "prediction"), None)
         if prediction is not None:
@@ -1065,12 +1090,13 @@ class Flow:
         if rows is None:
             rows = next((v for v in values if v.data()), None)
         if rows is None:
-            return
+            return Value()
         fitted = estimator.fitted if estimator is not None else None
         looping = set().union(*self.loop_names) if self.loop_names else set()
         varies = any(isinstance(n, ast.Name) and n.id in looping for n in ast.walk(node))
         self.event("eval", node, rows, estimator, fitted=fitted, fit_line=estimator.fit_line if estimator else 0,
                    truth=next((v for v in values if v.data()), None), varies=varies)
+        return Value("score", rows.role, fold=rows.fold)
 
     def estimator_method(self, estimator: Estimator, method: str, node, args, keywords) -> Value:
         table = args[0] if args else keywords.get("X", Value())
@@ -1107,8 +1133,7 @@ class Flow:
         if method in PREDICTS:
             return Value("prediction", table.role, estimator=estimator, of=table, fold=table.fold)
         if method in ("score", "evaluate"):
-            self.evaluation(node, [], estimator, rows=table)
-            return Value()
+            return self.evaluation(node, [], estimator, rows=table)
         if method == "get_support":
             return Value("stat", (estimator.fitted or Value()).role, frozenset({self.learned_by(estimator, "select")}))
         if method in ("set_params", "set_output"):
