@@ -99,7 +99,8 @@ def main(argv=None) -> int:
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     runs.to_csv(out / f"{args.label}_runs.csv", index=False)
-    summary = summarise(runs, left_out, f"The reader {args.label} the changes of WP11")
+    title = f"The reader {args.label} the changes of WP11" if args.label in ("before", "after") else f"Run {args.label}"
+    summary = summarise(runs, left_out, title)
     (out / f"{args.label}_summary.md").write_text(summary, encoding="utf-8")
     print(summary)
     return 0

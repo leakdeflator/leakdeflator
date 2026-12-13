@@ -280,7 +280,10 @@ the Shapley shares.
 Where it can, it does this with your own step and your own model: it reads their class and settings from the
 code and builds them again itself. It never runs your code. A class is rebuilt only when it comes from
 scikit-learn, XGBoost or LightGBM and its settings are written out as plain values (`C=10`, not `C=c`); for
-anything else LeakDeflator uses its own step and model and says so.
+anything else LeakDeflator uses its own step and model and says so. A pipeline is rebuilt with all its steps,
+or not at all when one of them cannot be. Of a search (`GridSearchCV`, `RandomizedSearchCV`) the model it
+searches over is rebuilt with the settings written in the code; the search itself is not repeated, and the
+result says so.
 
 ## Limits
 

@@ -237,6 +237,8 @@ def step_effect(state, task, metric, rule: str, step: str | None, model: str = "
             what = "step and model" if a_step is not None and a_model is not None else "step" if a_step is not None else "model"
             notes.append(f"Your own {what} could not be run on the prepared columns ({type(error).__name__}), "
                          f"so the tool's own was tried.")
+    if a_model is not None and getattr(own_model, "note", ""):
+        notes.append(own_model.note)        # what of the script the rebuilt model leaves out (a search)
     if notes and effect.measured:
         effect = replace(effect, note=" ".join(filter(None, [effect.note, *notes])))
     return effect

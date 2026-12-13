@@ -16,3 +16,11 @@ def test_selection_on_all_rows_is_real_and_the_replay_sees_it():
     assert row["rebuilt_delta"] > 0.05
     summary = check.summarise(runs)
     assert "| select_logistic | 1 |" in summary and "named in 1 of 1 runs" in summary
+
+
+def test_a_pipeline_as_the_model_is_replayed_whole():
+    runs = check.run(seeds=1, pairs=["select_scaled_neighbours"])
+    (row,) = runs.to_dict("records")
+    assert row["named"]
+    assert row["rebuilt_model"] == "Pipeline(MinMaxScaler(), KNeighborsClassifier(n_neighbors=15))"
+    assert abs(row["rebuilt_delta"] - row["real_delta"]) < 0.01

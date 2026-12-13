@@ -27,9 +27,10 @@ from sklearn.ensemble import RandomForestClassifier
 from sklearn.feature_selection import SelectKBest, f_classif
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import roc_auc_score
-from sklearn.model_selection import train_test_split
+from sklearn.model_selection import GridSearchCV, train_test_split
 from sklearn.naive_bayes import GaussianNB
 from sklearn.neighbors import KNeighborsClassifier
+from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import MinMaxScaler, StandardScaler
 
 data = pd.read_csv("data.csv")
@@ -53,6 +54,12 @@ PAIRS = {       # name -> (rule, step, model)
     "scale_neighbours": ("S1", "StandardScaler()", "KNeighborsClassifier(n_neighbors=15)"),
     "minmax_logistic": ("S1", "MinMaxScaler()", "LogisticRegression(max_iter=1000)"),
     "pca_logistic": ("S1", "PCA(n_components=10)", "LogisticRegression(max_iter=1000)"),
+    # WP13: the model is a pipeline, rebuilt whole, or a search, of which only the model is rebuilt
+    "select_scaled_neighbours": ("S2", "SelectKBest(f_classif, k=10)",
+                                 "make_pipeline(MinMaxScaler(), KNeighborsClassifier(n_neighbors=15))"),
+    "select_pca_naive_bayes": ("S2", "SelectKBest(f_classif, k=20)", "make_pipeline(PCA(n_components=5), GaussianNB())"),
+    "select_searched_logistic": ("S2", "SelectKBest(f_classif, k=10)",
+                                 'GridSearchCV(LogisticRegression(max_iter=1000), {"C": [0.001, 1.0]}, cv=3)'),
 }
 
 
@@ -137,8 +144,9 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--seeds", type=int, default=10)
     parser.add_argument("--out", default="benchmarks/results/script_checks/replay_check")
+    parser.add_argument("--pairs", nargs="*", help="only these pairs (default: all)")
     args = parser.parse_args(argv)
-    runs = run(args.seeds)
+    runs = run(args.seeds, args.pairs)
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     runs.to_csv(out / "replay_runs.csv", index=False)
