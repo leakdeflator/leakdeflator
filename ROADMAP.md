@@ -97,6 +97,7 @@ wait for Mahdi. Next: Report Draft 2 goes to Dr. Kadry; Mahdi tests the package 
 | #40 | WP11, ticket 6 | Mohammad: rebuild, don't run: the script's own step and model measure the S1 to S3 effect |
 | #41 | WP11, ticket 7 | Mohammad: the script comparison after WP11 (development) and the third set's "after" run |
 | #42 | WP12 | Mohammad: the replay check against scripts run for real; tables of unknown origin, the Keras tokenizer, three false-alarm causes |
+| #43 | WP12 | Mohammad: the script's own step runs on the raw columns; the replay check again |
 
 ---
 
@@ -289,11 +290,11 @@ run (E2), so table T5 keeps the final run's reader until both authors decide (G1
   of the third set changes** (10 of 13 and 3 of 5, before and after). Development, 99 notebooks: overlap false
   alarms 1 of 91 (6), preprocessing 13 of 20 (12), multi-test 9 of 32 (8).
 - [x] **WP12** (#42, 13 December 2026): the replay check and four more reader gaps;
-  `benchmarks/results/script_checks/wp12_notes.md`. Rebuilt replay off by 0.014 AUC from scripts run for real
-  (stand-in 0.040). Development result on the 99: preprocessing 17 of 20 with 5 false alarms (Yang et al.
+  `benchmarks/results/script_checks/wp12_notes.md`. Rebuilt replay off by 0.008 AUC from scripts run for real
+  (stand-in 0.040) since #43, where the script's step runs on the raw columns. Development result on the 99: preprocessing 17 of 20 with 5 false alarms (Yang et al.
   15 and 0), overlap 5 of 8, multi-test 10 of 32. Third set unchanged (10 of 13, 3 of 5).
-- [ ] **Next for the replay:** run the script's step on the raw columns, rebuild whole pipelines, then the 19
-  notebooks of `LeakageRepairPackage` run both ways.
+- [ ] **Next for the replay:** rebuild whole pipelines, then the 19 notebooks of `LeakageRepairPackage` run
+  both ways.
 - [?] **Ticket 8. Code leaks as players of the Shapley game** — to decide by both authors (version 0.2). It
   changes a fixed decision (script findings take no share of the inflation). Evaluated in WP12: it moves no
   benchmark, and needs the replay within 0.01 on every pair first.
@@ -511,7 +512,7 @@ and for the supervisor's review `benchmarks/results/review/review_tables.md`.
   settings, and Deepchecks' counts move by a few points between runs (its PPS is not seeded); oversampling in
   0/1 data is not assessed; the script check follows one file only, not
   deep-learning loaders or R, and its score measurement is validated on six made-up pairs of scripts only (exact
-  for four, off by 0.04 for PCA and for a random forest);
+  for five; right on average for a random forest);
   two datasets have a negative clean R²; the truth uses LeakDeflator's own reference model; the window draws
   its own controls, which screen readers cannot read (`report.html` and the command line carry every result).
 

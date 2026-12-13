@@ -142,3 +142,18 @@ def test_an_audit_uses_the_rebuilt_step_and_model(tmp_path):
     (effect,) = [e for e in audit.script_effects if e.rule == "S1"]
     assert effect.measured and effect.stand_in == "your MinMaxScaler()" and effect.model.startswith("LogisticRegression(")
     assert "your own model" in result.summary()
+
+
+def test_the_users_own_step_sees_the_raw_columns_when_they_need_no_preparation():
+    from leakdeflator.core.sensitivity import columns_for_own_step
+
+    frame = pd.DataFrame({"a": [1.0, 2.0, 3.0, 4.0], "b": [100.0, 300.0, 200.0, 400.0]})
+    raw, as_written = columns_for_own_step(frame, prepare=lambda: pytest.fail("no preparation is needed"))
+    assert as_written and np.array_equal(raw, frame.to_numpy())
+
+    prepared = np.zeros((4, 3))
+    gaps = frame.assign(a=[1.0, np.nan, 3.0, 4.0])
+    assert columns_for_own_step(gaps, prepare=lambda: prepared) == (prepared, False) or \
+        columns_for_own_step(gaps, prepare=lambda: prepared)[1] is False
+    words = frame.assign(city=["x", "y", "x", "y"])
+    assert columns_for_own_step(words, prepare=lambda: prepared)[1] is False

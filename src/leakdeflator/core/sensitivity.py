@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, replace
 
 import numpy as np
+import pandas as pd
 from sklearn.base import clone, is_classifier, is_regressor
 from sklearn.decomposition import PCA
 from sklearn.feature_selection import SelectKBest, f_classif, f_regression
@@ -171,6 +172,19 @@ def effect_sentence(effect: dict) -> str:
     return text + "." + (f" {effect['note']}" if effect.get("note") else "")
 
 
+def columns_for_own_step(X, prepare):
+    """The columns the user's own step is run on: the raw ones when all are numbers without gaps, else prepared.
+
+    A script that scales or reduces its columns does so on the values it loaded. Imputing and standardizing
+    them first would change what a PCA or a forest sees (the replay check showed it), so that is done only
+    when the step could not run otherwise. Returns the columns and whether they are as the script had them.
+    """
+    numbers = all(pd.api.types.is_numeric_dtype(X[c]) and not pd.api.types.is_bool_dtype(X[c]) for c in X.columns)
+    if numbers and not X.isna().to_numpy().any():
+        return X.to_numpy(dtype=float), True
+    return prepare(), False
+
+
 def usable_step(own, family: str | None, notes: list):
     """The user's own step as an object, when it was rebuilt and is a step this measurement can run."""
     if own is None or family is None or "Imputer" in own.name:      # the tool's preparation already imputes
@@ -274,9 +288,13 @@ def _step_effect(state, task, metric, rule: str, step: str | None, model: str, n
             late.fit(X.iloc[train])
             return early.transform, late.transform
     else:
-        shared, _ = new_steps()             # the same on both sides: fitted where no held-out row is seen
-        shared.fit(X.iloc[fit_rows])
-        Z = np.asarray(shared.transform(X))
+        def prepared():
+            shared, _ = new_steps()         # the same on both sides: fitted where no held-out row is seen
+            shared.fit(X.iloc[fit_rows])
+            return np.asarray(shared.transform(X))
+
+        # the user's own step gets the columns as the script had them, when they need no preparation
+        Z, _ = columns_for_own_step(X, prepared) if own_step is not None else (prepared(), False)
         width = Z.shape[1]
         if own_step is not None:
             stand_in = f"your {own_step[0]}"
