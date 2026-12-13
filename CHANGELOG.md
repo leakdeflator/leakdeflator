@@ -3,6 +3,10 @@
 ## [Unreleased]
 
 ### Added
+- Real notebooks both ways (`benchmarks/run_real_notebooks.py`): the 19 notebooks of `LeakageRepairPackage`
+  run as written and as repaired, in a sandbox without a network, with every score they compute recorded. 8
+  run on today's libraries. In the 7 that share a score with an accepted repair the leak was worth 0.008
+  accuracy once and 0.002 or less otherwise (`benchmarks/results/script_checks/wp13_notes.md`).
 - Rebuild, don't run, for whole pipelines: when the script scores a pipeline, the effect of a step fitted too
   early is measured with that pipeline, every step rebuilt from the code, and not with its last step alone.
   One step that cannot be rebuilt stops the whole pipeline, with that step's reason. Of a search the model it
@@ -15,7 +19,8 @@
   early in one branch (`if method == "original": return X, y`) and resamples or scales in another is now read
   to its end, and the value it gives back keeps what it learned on either way. Inside a helper, a condition on
   a value the call states outright (`balance=False`, `method="original"`) is followed as stated. `fit_sample`,
-  the name imbalanced-learn used before 0.4, is read as `fit_resample`.
+  the name imbalanced-learn used before 0.4, is read as `fit_resample`. A step in a branch
+  the call turns off is therefore no longer named.
 - A score written by hand is a score: the true values taken away from a prediction and then summed up
   (`np.mean((pred - y_test) ** 2)`, `((y_test - pred) ** 2).mean()`) counts as an evaluation on those rows,
   and so does a metric called with keywords (`r2_score(y_true=..., y_pred=...)`).
