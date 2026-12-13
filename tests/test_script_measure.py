@@ -165,7 +165,8 @@ def test_an_audit_measures_what_the_script_leaked(files):
     assert result.inflation == 0                    # still reported next to the game, not a player of it
     summary = result.summary()
     assert "Feature selection before the split" in summary
-    assert "Measured with the tool's own model" in summary and result.metric in summary
+    # the script's own SelectKBest and model are rebuilt from the code and are the ones measured (WP11, ticket 6)
+    assert "Measured with your own model" in summary and "your SelectKBest(" in summary and result.metric in summary
 
 
 def test_the_reviewer_report_gives_the_effect(files):
@@ -174,7 +175,7 @@ def test_the_reviewer_report_gives_the_effect(files):
     audit.detect()
     audit.quantify(n_boot=50, n_repeats=0, model="linear")
     report = to_markdown(review_content(audit))
-    assert "Effect on the score" in report and "SelectKBest keeping" in report
+    assert "Effect on the score" in report and "your SelectKBest(" in report
     assert "not the exact error of the reported score" in report
 
 

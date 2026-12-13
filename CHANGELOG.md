@@ -3,6 +3,12 @@
 ## [Unreleased]
 
 ### Added
+- Rebuild, don't run: when a script is given, the effect of a step fitted too early is measured with the
+  script's own step and model, rebuilt from the code (`leakdeflator.script.protocol_of`). A class is rebuilt only
+  from a fixed list of scikit-learn, XGBoost and LightGBM modules and only when every setting is written out as
+  a plain value; nothing of the script is executed. The result names what was run ("your MinMaxScaler()",
+  "your own model, LogisticRegression(max_iter=500)"); when a part cannot be rebuilt or run, the tool's own takes
+  its place, as before, and the result says why.
 - The preprocessing fingerprint: when the audited file was saved after scaling, the audit says which rows
   the scaler was fitted on. Columns standardized over all rows and not over the training rows alone mean the
   scaling was fitted before the split. It is reported in the summary, in `report.html` and in `report.json`

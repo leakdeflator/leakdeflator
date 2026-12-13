@@ -211,7 +211,7 @@ def test_window_reads_a_script_next_to_the_data(app, tmp_path):
     wait(app)
     assert app.errors == [] and "Script train.py: 2 found, 1 possible." in app.result.summary()
     assert app.script_result_panel.winfo_manager()          # what the steps did to the score, apart from the leaks
-    assert any("Measured with the tool's own model" in line[3] for line in app.script_result_lines)
+    assert any("Measured with your own model" in line[3] for line in app.script_result_lines)
 
     app.script_path.set(str(tmp_path / "nowhere.py"))      # a wrong path is a message, not a crash
     app._detect()
