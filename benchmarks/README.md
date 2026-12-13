@@ -497,6 +497,20 @@ python benchmarks/run_script_compare.py --yang ~/leakbench-tools/script/yang \
 `results/script_checks/after_wp11_notes.md` has the tables and what they do and do not show. Table T5 of the
 paper is still the final run's (`results/script_checks/final_run/`).
 
+## WP13: real notebooks both ways (development)
+
+```bash
+sudo python benchmarks/run_real_notebooks.py --package /path/to/LeakageRepairPackage \
+    --python /path/to/an/interpreter/with/the/notebooks/libraries --replay
+```
+
+The 19 notebooks of `LeakageRepairPackage` are run as written and as repaired, each run as an unprivileged
+user without a network (Linux and root are needed for that), and every score they compute is recorded. 8 of
+19 run on today's libraries; for the 7 that share a score with an accepted repair, the leak was worth 0.008
+accuracy in one notebook and 0.002 or less in the others. `results/script_checks/wp13_notes.md` has the
+table, the replay check with whole pipelines, and the last run of the third outside set (unchanged). After
+this the third set is development material.
+
 # The final run (E2, 12 December 2026)
 
 Every number of the paper was produced again in one pass, in the order of *E2 plan v2*, and compared with the

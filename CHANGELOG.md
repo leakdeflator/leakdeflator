@@ -3,6 +3,10 @@
 ## [Unreleased]
 
 ### Added
+- Real notebooks both ways (`benchmarks/run_real_notebooks.py`): the 19 notebooks of `LeakageRepairPackage`
+  run as written and as repaired, in a sandbox without a network, with every score they compute recorded. 8
+  run on today's libraries. In the 7 that share a score with an accepted repair the leak was worth 0.008
+  accuracy once and 0.002 or less otherwise (`benchmarks/results/script_checks/wp13_notes.md`).
 - Rebuild, don't run, for whole pipelines: when the script scores a pipeline, the effect of a step fitted too
   early is measured with that pipeline, every step rebuilt from the code, and not with its last step alone.
   One step that cannot be rebuilt stops the whole pipeline, with that step's reason. Of a search the model it
