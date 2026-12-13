@@ -473,6 +473,30 @@ run had been seen, the 99 notebooks are development material for them, and the p
 15, 7 and 18 with one false alarm in total. One notebook could not be converted to Python (13 before the quick
 wins).
 
+## After WP11: the reader's second version (development, and one judged set)
+
+WP11 (13 December 2026) changed the reader: splits written by hand and parts loaded from files, classes, and
+scores followed after they are computed. Before the first change a third outside set was fixed
+(`results/script_checks/third_set_rules.md`): the 19 notebooks of `github.com/tahh1/LeakageRepairPackage`,
+of which 3 are among the 99 and are left out.
+
+```bash
+python benchmarks/run_third_set.py --package /path/to/LeakageRepairPackage --label after
+python benchmarks/run_script_compare.py --yang ~/leakbench-tools/script/yang \
+    --sample ~/leakbench-tools/script/crawler --leave-out 2021-09-29-nb_1147 \
+    --out benchmarks/results/script_checks/after_wp11
+```
+
+- **Judged (third set, 16 notebooks):** the reader after WP11 gives the same answer as before on every
+  notebook: preprocessing 10 of 13 found (12 with "possible"), overlap 3 of 5, no overlap false alarm. There is
+  no evidence on fresh notebooks that WP11 finds more leaks.
+- **Development (the 99 notebooks):** overlap false alarms 1 of 91 (6 in the final run), preprocessing 13 of
+  20 (12), multi-test 9 of 32 (8). Yang et al.: 15, 7 and 18 with one false alarm in total.
+- The development scripts, the paper's scripts and the 38 test files are unchanged.
+
+`results/script_checks/after_wp11_notes.md` has the tables and what they do and do not show. Table T5 of the
+paper is still the final run's (`results/script_checks/final_run/`).
+
 # The final run (E2, 12 December 2026)
 
 Every number of the paper was produced again in one pass, in the order of *E2 plan v2*, and compared with the

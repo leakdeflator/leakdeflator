@@ -291,7 +291,7 @@ run of December 2026.
   fitted on all the data can only be estimated (*Check the preprocessing*), and a test set used again and again
   to choose between models cannot be seen.
 - **The script check reads one file at a time** and follows the code by its names, not by running it. On 99
-  real notebooks labelled by other researchers it named 12 of 20 preprocessing leaks, where a full data-flow
+  real notebooks labelled by other researchers it names 13 of 20 preprocessing leaks, where a full data-flow
   analysis names 15.
 - **Hidden groups** are found in about half of the cases. When you know the group column, give it.
 - **Target proxies** are found in about four cases out of five (78%).

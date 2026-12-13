@@ -55,10 +55,10 @@ Kadry. **Target:** a software paper in *SoftwareX*.
 
 ## Where we are
 
-The repository is `github.com/leakdeflator/leakdeflator` (moved on 10 December 2026, E1). `main` is at `78812f9`
-(merge of PR #34, WP6c). Under way: WP11, the second version of the script check (Mohammad, started
-13 December 2026, *WP11 plan v1*); Report Draft 2 goes to Dr. Kadry. Mahdi tests the package on his PC
-(checklist in *WP6c plan v2*). The release (E3) waits for the paper step.
+The repository is `github.com/leakdeflator/leakdeflator` (moved on 10 December 2026, E1). `main` holds WP11
+(#35 to #41, 13 December 2026): the second version of the script check, by Mohammad; its decisions G1 to G5
+wait for Mahdi. Next: Report Draft 2 goes to Dr. Kadry; Mahdi tests the package on his PC (checklist in
+*WP6c plan v2*). The release (E3) waits for the paper step.
 
 | Pull request | Work package | Content |
 | --- | --- | --- |
@@ -95,6 +95,7 @@ The repository is `github.com/leakdeflator/leakdeflator` (moved on 10 December 2
 | #38 | WP11, ticket 4 | Mohammad: test scores are followed, so a comparison of them on the test rows is found |
 | #39 | WP11, ticket 5 | Mohammad: the preprocessing fingerprint, a scaler fitted on all rows seen in the saved file |
 | #40 | WP11, ticket 6 | Mohammad: rebuild, don't run: the script's own step and model measure the S1 to S3 effect |
+| #41 | WP11, ticket 7 | Mohammad: the script comparison after WP11 (development) and the third set's "after" run |
 
 ---
 
@@ -282,8 +283,10 @@ run (E2), so table T5 keeps the final run's reader until both authors decide (G1
   the tool's own, with the reason. The user's step runs on the tool's prepared columns (imputed, scaled,
   one-hot), not on the raw ones. Not done: pipelines rebuilt as a whole, the user's own split and metric, and
   the comparison of the rebuilt score with a reported one (*plan v1*, step 4).
-- [ ] **Ticket 7. Results and documents:** the script comparison again as a development result, the "after" run
-  of the third set, user guide.
+- [x] **Ticket 7. Results and documents** (#41): the comparison with the six script tools again
+  (`results/script_checks/after_wp11/`, development) and the "after" run of the third set. **Judged: no notebook
+  of the third set changes** (10 of 13 and 3 of 5, before and after). Development, 99 notebooks: overlap false
+  alarms 1 of 91 (6), preprocessing 13 of 20 (12), multi-test 9 of 32 (8).
 - [?] **Ticket 8. Code leaks as players of the Shapley game** — to decide by both authors (version 0.2). It
   changes a fixed decision (script findings take no share of the inflation).
 - **Related work the paper must add** (E4): LeakVerity; waldean's repair loop (runs the original and the
@@ -492,6 +495,8 @@ and for the supervisor's review `benchmarks/results/review/review_tables.md`.
 - **Script checks** (99 notebooks labelled by Yang et al.; development material since the quick wins):
   preprocessing leaks 12 of 20, overlap 5 of 8, multi-test 8 of 32, against Yang et al.'s 15, 7 and 18; level
   with the other syntax-based tools.
+  After WP11 (development): 13 of 20, 5 of 8 with 1 false alarm of 91 (6 before), 9 of 32. On the third outside
+  set, fixed before WP11 (16 notebooks), nothing changed: 10 of 13 and 3 of 5 before and after.
 - **Limits the paper must state:** LeakBench is the authors' own benchmark; near copies with noise of 2% of a
   feature's spread or more are mostly missed in tightly packed data (Abalone 6%, Bike 17% found); some groups are small; mapping each
   tool's output to a leak type uses rules fixed before the run, two of them lenient; every tool ran with default

@@ -3,6 +3,9 @@
 ## [Unreleased]
 
 ### Added
+- The script comparison after WP11 (`benchmarks/results/script_checks/after_wp11/`, development) and the
+  third outside set's "after" run. On the judged set no notebook changes; on the 99 development notebooks
+  the overlap false alarms fall from 6 to 1 of 91.
 - Rebuild, don't run: when a script is given, the effect of a step fitted too early is measured with the
   script's own step and model, rebuilt from the code (`leakdeflator.script.protocol_of`). A class is rebuilt only
   from a fixed list of scikit-learn, XGBoost and LightGBM modules and only when every setting is written out as
