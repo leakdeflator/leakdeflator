@@ -230,6 +230,14 @@ def _clean_checks(audit) -> str:
     return "".join(parts)
 
 
+def _preprocessing(result) -> str:
+    seen = getattr(result, "preprocessing", None)
+    if seen is None:
+        return ""
+    return ('<h2>What the file shows about preprocessing</h2><div class="card">'
+            f"<p>{_e(seen['message'])}</p></div>")
+
+
 def _script(result) -> str:
     script = result.script
     if script is None:
@@ -327,6 +335,7 @@ def summary_html(audit, names: set[str] | None = None, prefix: str = "") -> str:
         f"<h2>{_e(ctl.findings_title(list(audit.findings.values()))[0])}</h2>",
         _leak_cards(audit),
         _share_bars(result),
+        _preprocessing(result),
         _script(result),
         _clean_checks(audit),
         _files(names or set(), prefix),

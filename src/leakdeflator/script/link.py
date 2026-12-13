@@ -20,6 +20,8 @@ IN_THE_DATA = {
     "S15": ("id_leakage",),
     "S16": ("exact_duplicates", "near_duplicates", "oversampling"),
 }
+# rules whose leak a saved file can show through its scaled columns (core/fingerprint.py)
+IN_THE_FILE = ("S1", "S6")
 BOTH, CODE_ONLY, NOT_IN_DATA = "code and data", "code only", "code, not seen in the data"
 
 
@@ -58,6 +60,10 @@ def link(findings: list[ScriptFinding], audit) -> list[Linked]:
     out = []
     for item in findings:
         kinds = IN_THE_DATA.get(item.rule)
+        seen = getattr(audit, "fingerprint", None)
+        if item.rule in IN_THE_FILE and item.level == "found" and seen is not None and seen.detected:
+            out.append(Linked(item, BOTH, (seen.leak_type,), seen.message))
+            continue
         if kinds is None:
             out.append(Linked(item, CODE_ONLY, note="The data file looks the same with or without this leak."))
             continue

@@ -24,6 +24,7 @@ from leakdeflator.core.detectors import (
 )
 from leakdeflator.core.errors import AuditCancelled, InputError
 from leakdeflator.core.evaluate import chance_score, detect_task, fit_predict, get_metric
+from leakdeflator.core.fingerprint import preprocessing_fingerprint
 from leakdeflator.core.game import GameResult, base_state, make_players, run_game, step
 from leakdeflator.core.sensitivity import StepEffect, effect_sentence, preprocessing_sensitivity, step_effect
 from leakdeflator.core.uncertainty import (
@@ -248,6 +249,7 @@ class AuditResult:
     review: object = None
     consistency: object = None
     script: dict | None = None      # what reading the user's script found, when one was given
+    preprocessing: dict | None = None     # scaled columns fitted on all rows, when the file shows them
 
     @property
     def reported(self) -> float | None:
@@ -330,6 +332,8 @@ class AuditResult:
                          f"(p = {self.baseline.p_value:.3f}).")
         for warning in self.warnings:
             lines.append(f"Warning: {warning}")
+        if self.preprocessing is not None:
+            lines.append(f"Preprocessing seen in the file: {self.preprocessing['message']}")
         if self.script is not None:
             lines.append(script_summary(self.script))
         return "\n".join(lines)
@@ -385,6 +389,8 @@ class AuditResult:
                                       "summary": {k: {"mean": m, "sd": s} for k, (m, s) in summary.items()}}
         if self.script is not None:
             result["script"] = self.script
+        if self.preprocessing is not None:
+            result["preprocessing"] = self.preprocessing
         return json_safe(result)
 
 
@@ -439,6 +445,7 @@ class Audit:
         self.script_places = {}          # line -> "line 12" or "cell 3, line 2"
         self.script_skipped = []         # notebook cells that are not valid Python and were not read
         self.script_effects = []         # what the S1 to S3 leaks of the script did to the score
+        self.fingerprint = None          # which rows the scaled columns of the file were fitted on (not a check)
         self._effect_of = {}             # (rule, step) -> StepEffect
 
     @classmethod
@@ -576,6 +583,7 @@ class Audit:
                                                      f"({done + 1} of {len(detectors)})")
         if batch_col is not None:
             self.findings["batch_confounding"] = batch_confounding(self.state, batch_col)
+        self.fingerprint = preprocessing_fingerprint(self.state)
         self.settings["near_ratio"] = near.ratio
         self.settings["temporal_gap"] = temporal_gap
         self.settings["batch_col"] = batch_col
@@ -638,6 +646,12 @@ class Audit:
             self._effect_of[key] = effect
             self.script_effects.append(effect)
         return self.script_effects
+
+    def fingerprint_report(self) -> dict | None:
+        """The preprocessing fingerprint as a dictionary, or None when the file shows no early scaling."""
+        if self.fingerprint is None or not self.fingerprint.detected:
+            return None
+        return {"message": self.fingerprint.message, **self.fingerprint.details}
 
     def script_report(self) -> dict | None:
         """The script findings as a dictionary, or None when no script was read."""
@@ -829,7 +843,7 @@ class Audit:
         self.result = AuditResult(self.mode, self.task, m.name, reproduced, game, boot, baseline, repeats,
                                   dict(self.findings), warnings, chance, pooled, extra_scores,
                                   estimand=self.estimand, review=self.review_info, consistency=consistency,
-                                  script=self.script_report())
+                                  script=self.script_report(), preprocessing=self.fingerprint_report())
         if progress is not None:
             progress(1.0, "Done")
         return self.result

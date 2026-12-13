@@ -3,6 +3,12 @@
 ## [Unreleased]
 
 ### Added
+- The preprocessing fingerprint: when the audited file was saved after scaling, the audit says which rows
+  the scaler was fitted on. Columns standardized over all rows and not over the training rows alone mean the
+  scaling was fitted before the split. It is reported in the summary, in `report.html` and in `report.json`
+  (`preprocessing`), next to the checks and outside the Shapley split; with a script, a scaler or statistic
+  fitted before the split is then marked "code and data". Files that show nothing give the same output as
+  before.
 - The script check follows a score after it is computed. When the test scores of several models are held
   against each other (`max(acc_a, acc_b)`, `acc_a > acc_b`, a list, dict or table of them), "test set used to
   choose" is found; before, it was only possible. A network given the test rows as `validation_data` inside a
