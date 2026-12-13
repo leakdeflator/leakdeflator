@@ -1,0 +1,17 @@
+name,preprocessing,overlap,failed,found,possible,says_preprocessing,says_preprocessing_any,says_overlap,says_overlap_any
+artgor_basic-eda,True,False,False,S11 S3,,True,True,False,False
+bbose71_kings-county-housing-done-in-class,False,True,False,,,False,False,False,False
+brendalf_data-science-for-social-good-in-practice,True,False,False,S3,,True,True,False,False
+jonnyevans_multiclass-svm,True,True,False,S1 S16,,True,True,True,True
+milkitten_aicamp-decision-tree-exercise-2,True,False,False,S2 S6,S11,True,True,False,False
+nb_1215,True,False,False,S1,,True,True,False,False
+nb_1254,True,False,False,S1,S1,True,True,False,False
+nb_174,True,False,False,S6,,True,True,False,False
+nb_224,True,False,False,,S1,False,True,False,False
+nb_225,True,False,False,,S1 S11,False,True,False,False
+nb_299,False,True,False,S9,,False,False,True,True
+panamby_loan-default-prediction,True,False,False,S3 S6,,True,True,False,False
+pratyushnathsahu_titanic-dataset-kaggle,True,False,False,S1 S6,S1 S10,True,True,False,False
+ridallah_an-interactive-data-science-tutorial,True,True,False,S9,,False,False,True,True
+svetlanaiyshanina_kernel7cdcd87b5c,False,True,False,S10 S3,,True,True,False,False
+tungnguyen99tn_a-simple-neural-network,True,False,False,S6,S11,True,True,False,False

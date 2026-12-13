@@ -55,9 +55,10 @@ Kadry. **Target:** a software paper in *SoftwareX*.
 
 ## Where we are
 
-The repository is `github.com/leakdeflator/leakdeflator` (moved on 10 December 2026, E1). `main` is at `b4a2a2d`
-(merge of PR #33, E2). Under way: WP6c, the documents (this pull request); then Report Draft 2 goes to Dr. Kadry.
-Mahdi tests the package on his PC (checklist in *WP6c plan v2*). The release (E3) waits for the paper step.
+The repository is `github.com/leakdeflator/leakdeflator` (moved on 10 December 2026, E1). `main` is at `78812f9`
+(merge of PR #34, WP6c). Under way: WP11, the second version of the script check (Mohammad, started
+13 December 2026, *WP11 plan v1*); Report Draft 2 goes to Dr. Kadry. Mahdi tests the package on his PC
+(checklist in *WP6c plan v2*). The release (E3) waits for the paper step.
 
 | Pull request | Work package | Content |
 | --- | --- | --- |
@@ -87,7 +88,8 @@ Mahdi tests the package on his PC (checklist in *WP6c plan v2*). The release (E3
 | #31 | macOS | The macOS check blocks a merge again, now that it passes |
 | #32 | WP10c | leakr and BORG in the tool comparison, and its protocol (`benchmarks/compare/PROTOCOL.md`) |
 | #33 | E2 | The final run: every result of the paper again from one commit per stage, compared with the committed ones; the strict proxy rule for every tool; LeakDeflator gets the script on the script cases; tables T4 and T5 |
-| (this pull request) | WP6c | The documents brought up to `main`: architecture diagram, user guide, README; the boxes' text follows the window's scale (150% on Windows) |
+| #34 | WP6c | The documents brought up to `main`: architecture diagram, user guide, README; the boxes' text follows the window's scale (150% on Windows) |
+| #35 | WP11, ticket 1 | Mohammad: a third outside set for the script check, fixed with its "before" run before the reader changes |
 
 ---
 
@@ -175,6 +177,12 @@ desktop window. No separate note to him is needed.
   his comments may change what is needed, kept focused on those comments. WP10 does it in the recommended order:
   evidence and documents first, the tool's defaults unchanged (decisions W1–W4 of *WP10 plan v1*, as
   recommended).
+- [ ] **B10. The script check is reopened** (13 December 2026, Mohammad; Mahdi to confirm or reverse). B3 kept the
+  script check as it was. Research on 13 December (*Script check: research and improvement plan*) found a
+  public tool, LeakVerity (`github.com/Israt76/leakverity-ai`, first commit 20 November 2026), that runs a
+  notebook, repairs its leaks and splits the score change with Shapley values, and showed where the reader
+  loses to the other script tools. WP11 answers both without any LLM. Decisions G1 to G5 of *WP11 plan v1*
+  are listed in its pull requests.
 
 ### Phase C: describe what is built (WP6c) — Mahdi
 
@@ -239,6 +247,30 @@ final numbers (*Report draft 1 review v2*).
   leakr also misses copies in data with a text column); known groups BORG 100%;
   time leaks both 100%; near copies, hidden groups, proxies and oversampling 0% for both; no false alarm on
   clean data for either.
+
+### Phase S: the script check, second version (WP11) — Mohammad
+
+Plan: *WP11 plan v1* (13 December 2026). Deterministic and offline; no LLM. The reader changes after the final
+run (E2), so table T5 keeps the final run's reader until both authors decide (G1).
+- [x] **Ticket 1. A third outside set** (#35): the 19 notebooks of `github.com/tahh1/LeakageRepairPackage`,
+  rules in `benchmarks/results/script_checks/third_set_rules.md`, fixed before the reader changes. 3 of the 19
+  are among the 99 and are left out. The reader before WP11: preprocessing 10 of 13 found (12 with
+  "possible"), overlap 3 of 5.
+- [ ] **Ticket 2. Splits written by hand** (boolean masks, permutations, `np.split`), and no S9 when a model is
+  scored on another part of the table.
+- [ ] **Ticket 3. Classes:** methods and fields are followed.
+- [ ] **Ticket 4. Test rows used more than once:** wider S11, conditions fixed in the plan.
+- [ ] **Ticket 5. Preprocessing fingerprint in the data:** a scaler fitted on all rows seen in the saved file.
+- [ ] **Ticket 6. Rebuild, don't run:** S1 to S3 measured with the user's own step and model, rebuilt from the
+  script from an allow-list, nothing of the script executed.
+- [ ] **Ticket 7. Results and documents:** the script comparison again as a development result, the "after" run
+  of the third set, user guide.
+- [?] **Ticket 8. Code leaks as players of the Shapley game** — to decide by both authors (version 0.2). It
+  changes a fixed decision (script findings take no share of the inflation).
+- **Related work the paper must add** (E4): LeakVerity; waldean's repair loop (runs the original and the
+  repaired notebook); Draoui, Mkaouer and Newman (FSE 2026, slicing with LLM prompts, 568 labelled pairs);
+  Roth (2026, *Which Leakage Types Matter?*: scaler leakage moves AUC by 0.005 or less, test-set peeking by
+  about 0.04).
 
 ### Phase E: move, final run, release, paper
 

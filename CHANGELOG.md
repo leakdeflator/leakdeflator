@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Added
+- A third outside set for the script check (`benchmarks/run_third_set.py`, rules in
+  `benchmarks/results/script_checks/third_set_rules.md`): 19 notebooks labelled by other researchers, fixed
+  with the "before" run of the reader before WP11 changes it (preprocessing leaks named 10 of 13, overlap 3
+  of 5; 3 notebooks left out because they are among the 99).
+
 ### Changed
 - The architecture diagram (`docs/images/architecture.svg`, and the F1 file built from it) shows all ten
   checks, the optional script input and the script check beside the reviewer mode and the preprocessing check.
