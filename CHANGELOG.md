@@ -3,6 +3,14 @@
 ## [Unreleased]
 
 ### Added
+- The script check follows every `return` of a helper, not only the first one it meets. A helper that leaves
+  early in one branch (`if method == "original": return X, y`) and resamples or scales in another is now read
+  to its end, and the value it gives back keeps what it learned on either way. Inside a helper, a condition on
+  a value the call states outright (`balance=False`, `method="original"`) is followed as stated. `fit_sample`,
+  the name imbalanced-learn used before 0.4, is read as `fit_resample`.
+- A score written by hand is a score: the true values taken away from a prediction and then summed up
+  (`np.mean((pred - y_test) ** 2)`, `((y_test - pred) ** 2).mean()`) counts as an evaluation on those rows,
+  and so does a metric called with keywords (`r2_score(y_true=..., y_pred=...)`).
 - The replay check (`benchmarks/run_replay_check.py`): six pairs of scripts run for real, leaky and repaired,
   against what the audit replays without running them. With the script's own step and model the reported
   effect is off by 0.008 AUC on average (0.040 with the stand-in): exact for five pairs, and right on average

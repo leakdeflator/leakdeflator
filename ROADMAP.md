@@ -98,6 +98,7 @@ wait for Mahdi. Next: Report Draft 2 goes to Dr. Kadry; Mahdi tests the package 
 | #41 | WP11, ticket 7 | Mohammad: the script comparison after WP11 (development) and the third set's "after" run |
 | #42 | WP12 | Mohammad: the replay check against scripts run for real; tables of unknown origin, the Keras tokenizer, three false-alarm causes |
 | #43 | WP12 | Mohammad: the script's own step runs on the raw columns; the replay check again |
+| #44 | WP13, task A | Mohammad: helpers are read through every return; scores written by hand; `fit_sample` |
 
 ---
 
@@ -293,6 +294,11 @@ run (E2), so table T5 keeps the final run's reader until both authors decide (G1
   `benchmarks/results/script_checks/wp12_notes.md`. Rebuilt replay off by 0.008 AUC from scripts run for real
   (stand-in 0.040) since #43, where the script's step runs on the raw columns. Development result on the 99: preprocessing 17 of 20 with 5 false alarms (Yang et al.
   15 and 0), overlap 5 of 8, multi-test 10 of 32. Third set unchanged (10 of 13, 3 of 5).
+- [x] **WP13, task A** (#44, 13 December 2026): the overlap and multi-test misses on the 99 were read one by
+  one. The reader now follows every `return` of a helper (before, the first one ended it), reads
+  `fit_sample`, and counts a score written by hand. Development result on the 99: overlap 6 of 8 (5),
+  multi-test 10 of 32 found and 22 of 32 found or possible (20), false alarms unchanged. The multi-test
+  notebooks still silent are PyTorch loops or cases the narrow meaning of the rule (G4) leaves out.
 - [ ] **Next for the replay:** rebuild whole pipelines, then the 19 notebooks of `LeakageRepairPackage` run
   both ways.
 - [?] **Ticket 8. Code leaks as players of the Shapley game** — to decide by both authors (version 0.2). It
