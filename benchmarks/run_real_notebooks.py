@@ -118,7 +118,7 @@ def moved(cells: list[str], root: Path) -> list[str]:
     out = []
     for cell in cells:
         for top in tops:
-            cell = re.sub(rf"""(?<=['"])/{re.escape(top)}(?=[/'"])""", f"{root}/{top}", cell)
+            cell = re.sub(rf"""(?<=['"])/{re.escape(top)}(?=[/'"])""", lambda found, top=top: f"{root}/{top}", cell)
         out.append(cell)
     return out
 
