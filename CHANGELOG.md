@@ -3,6 +3,11 @@
 ## [Unreleased]
 
 ### Added
+- The script check sees a split that is written by hand: a mask and its negation (`X[m]`, `X[~m]`), a
+  comparison and its opposite (`day < d`, `day >= d`), a column that says the part (`part == "train"`,
+  `is_train == 1`), a permutation or a range cut in two, `train_test_split` on row numbers, and `np.split`.
+  Parts loaded from a file take the role their names state (`X_train, X_test = pickle.load(file)`), and a
+  loader told which part to read (`split="train"`) is believed.
 - A third outside set for the script check (`benchmarks/run_third_set.py`, rules in
   `benchmarks/results/script_checks/third_set_rules.md`): 19 notebooks labelled by other researchers, fixed
   with the "before" run of the reader before WP11 changes it (preprocessing leaks named 10 of 13, overlap 3
@@ -28,6 +33,9 @@
   T3 and the LeakBench figures come from the judged run (`results/detection`).
 
 ### Fixed
+- The script check no longer says a model was "scored on rows it was trained on" when it was fitted on one
+  part of a table and scored on another. When two parts are picked by filters the code does not relate, the
+  finding is "possible", not "found".
 - At a window scale above 100% (150% on Windows), the text in boxes, drop-downs and tables stayed at 100%: the
   Sun Valley theme's fonts now take the window's scale like the window's own fonts.
 - Yang et al.'s analysis and LeakageDetector run with their own Python first on PATH: their Pyright fork reads a
