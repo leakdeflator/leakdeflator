@@ -3,6 +3,14 @@
 ## [Unreleased]
 
 ### Added
+- Rebuild, don't run, for whole pipelines: when the script scores a pipeline, the effect of a step fitted too
+  early is measured with that pipeline, every step rebuilt from the code, and not with its last step alone.
+  One step that cannot be rebuilt stops the whole pipeline, with that step's reason. Of a search the model it
+  searches over is rebuilt and the search is not repeated; the result says so. In the replay check, three new
+  pairs with a pipeline or a search as the model are off by 0.000 AUC on average from the scripts run for
+  real (0.022 with the last step alone).
+- A model the script only cross-validates (`cross_val_score(knn, X, y)`) is taken as the script's own model
+  when no model is scored on held-out rows; before, the tool's own model was used for such scripts.
 - The script check follows every `return` of a helper, not only the first one it meets. A helper that leaves
   early in one branch (`if method == "original": return X, y`) and resamples or scales in another is now read
   to its end, and the value it gives back keeps what it learned on either way. Inside a helper, a condition on

@@ -99,6 +99,7 @@ wait for Mahdi. Next: Report Draft 2 goes to Dr. Kadry; Mahdi tests the package 
 | #42 | WP12 | Mohammad: the replay check against scripts run for real; tables of unknown origin, the Keras tokenizer, three false-alarm causes |
 | #43 | WP12 | Mohammad: the script's own step runs on the raw columns; the replay check again |
 | #44 | WP13, task A | Mohammad: helpers are read through every return; scores written by hand; `fit_sample` |
+| #45 | WP13, task B | Mohammad: whole pipelines rebuilt for the replay; a search gives its model; the outside set's last run |
 
 ---
 
@@ -299,8 +300,12 @@ run (E2), so table T5 keeps the final run's reader until both authors decide (G1
   `fit_sample`, and counts a score written by hand. Development result on the 99: overlap 6 of 8 (5),
   multi-test 10 of 32 found and 22 of 32 found or possible (20), false alarms unchanged. The multi-test
   notebooks still silent are PyTorch loops or cases the narrow meaning of the rule (G4) leaves out.
-- [ ] **Next for the replay:** rebuild whole pipelines, then the 19 notebooks of `LeakageRepairPackage` run
-  both ways.
+- [x] **WP13, task B** (#45, 13 December 2026): a pipeline the script scores is rebuilt with all its steps and
+  used as the model of the replay; of a search, the model it goes over. Replay check, three new pairs with a
+  pipeline or a search: off by 0.000 AUC from the scripts run for real (0.022 with the last step alone).
+  The third outside set was run one last time before its notebooks are opened for task C: unchanged, 10 of
+  13 and 3 of 5 (`third_set/after_wp13_*`). **From here on the third set is development material.**
+- [ ] **Next for the replay:** the 19 notebooks of `LeakageRepairPackage` run both ways (WP13, task C).
 - [?] **Ticket 8. Code leaks as players of the Shapley game** — to decide by both authors (version 0.2). It
   changes a fixed decision (script findings take no share of the inflation). Evaluated in WP12: it moves no
   benchmark, and needs the replay within 0.01 on every pair first.

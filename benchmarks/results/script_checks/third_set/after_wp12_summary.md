@@ -1,4 +1,4 @@
-## The reader after_wp12 the changes of WP11
+## Run after_wp12
 
 | Level | Preprocessing: hits | false alarms | Overlap: hits | false alarms |
 | --- | --- | --- | --- | --- |

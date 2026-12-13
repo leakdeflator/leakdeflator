@@ -32,12 +32,16 @@ class Rebuilt:
     params: dict = field(default_factory=dict)
     positional: list = field(default_factory=list)      # ("value", v) or ("function", name), in the order written
     reason: str = ""
+    parts: list = field(default_factory=list)           # a pipeline: its steps, each rebuilt, in order
+    note: str = ""                                      # what of the script was not repeated (a search)
 
     @property
     def ok(self) -> bool:
         return not self.reason
 
     def text(self) -> str:
+        if self.parts:
+            return f"Pipeline({', '.join(part.text() for part in self.parts)})"
         shown = [value if kind == "function" else repr(value) for kind, value in self.positional]
         shown += [f"{key}={value if isinstance(value, Function) else repr(value)}" for key, value in self.params.items()]
         return f"{self.name}({', '.join(shown)})"
@@ -46,6 +50,12 @@ class Rebuilt:
         """The estimator as an object of the real class, or None when it cannot be made."""
         if not self.ok:
             return None
+        if self.parts:
+            built = [part.build() for part in self.parts]
+            if any(step is None for step in built):
+                return None
+            from sklearn.pipeline import make_pipeline
+            return make_pipeline(*built)
         try:
             cls = getattr(importlib.import_module(self.module), self.name)
             names = [p for p in inspect.signature(cls).parameters]
@@ -118,13 +128,32 @@ def rebuilt(estimator: Estimator, names: dict, line: int | None = None) -> Rebui
     return out
 
 
+def rebuilt_model(estimator: Estimator, names: dict) -> Rebuilt:
+    """What the script fits and scores, as a whole: a pipeline with every step, the model a search goes over."""
+    if estimator.category == "search" and estimator.inner is not None:
+        out = rebuilt_model(estimator.inner, names)
+        out.note = out.note or (f"The search over settings ({estimator.name}) was not repeated: the model has the "
+                                f"settings written in the code.")
+        return out
+    if estimator.category == "pipeline" and estimator.steps:
+        parts = [rebuilt_model(step, names) for step in estimator.steps]
+        out = Rebuilt("Pipeline", estimator.fit_line or estimator.line, parts=parts)
+        broken = next((part for part in parts if not part.ok), None)
+        if broken is not None:
+            out.reason = f"its step {broken.name} is not rebuilt: {broken.reason}"
+        out.note = next((part.note for part in parts if part.note), "")
+        return out
+    return rebuilt(estimator, names)
+
+
 def read_protocol(flow: Flow) -> Protocol:
     """The steps the script fits and the model it scores, from a script that has been read."""
     steps = [rebuilt(e, flow.names) for e in flow.estimators
              if e.category in ("transformer", "selector") and e.fit_line and not e.steps]
-    scored = [e.estimator.final() for e in flow.events
+    scored = [e.estimator for e in flow.events
               if e.kind == "eval" and e.estimator is not None and e.value.role in HELD_OUT]
-    fitted = [e.estimator.final() for e in flow.events if e.kind == "fit" and e.estimator is not None
+    fitted = [e.estimator for e in flow.events if e.kind == "fit" and e.estimator is not None
               and e.estimator.final().category in ("model", "unknown")]
-    chosen = (scored or fitted or [None])[-1]
-    return Protocol(steps, rebuilt(chosen, flow.names) if chosen is not None else None)
+    cross_validated = [e.estimator for e in flow.events if e.kind == "cv" and e.estimator is not None]
+    chosen = (scored or fitted or cross_validated or [None])[-1]
+    return Protocol(steps, rebuilt_model(chosen, flow.names) if chosen is not None else None)
