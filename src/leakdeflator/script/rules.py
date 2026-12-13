@@ -258,14 +258,21 @@ def chosen_on_test(flow: Flow, held_out: list[Event], report) -> None:
         watched = event.kind == "fit" and any(v.data() and v.role == TEST and not v.fold
                                               for v in event.detail.get("validation_data", []))
         if watched:
+            # with early stopping or a checkpoint, or in a loop over settings, the code itself lets these rows decide
+            decides = event.detail.get("callbacks") or event.loops
             report("S11", event.line, "The test rows are given to the model as validation_data, so they are "
                                       "scored after every round of training. With early stopping or a "
                                       "checkpoint on that score, they decide which model is kept.",
-                   "found" if event.detail.get("callbacks") else "possible")
+                   "found" if decides else "possible")
     outside_loops = [e for e in on_test if not e.loops and e.estimator is not None]
     if len({id(e.estimator.final()) for e in outside_loops}) > 1 and not any(e.loops for e in on_test):
-        report("S11", outside_loops[1].line, "More than one model is scored on the same test rows. If the best one "
-                                             "is then picked, its test score is too high.", "possible")
+        if flow.compares:       # max(acc_a, acc_b), acc_a > acc_b, a table of the test scores
+            report("S11", outside_loops[1].line, "More than one model is scored on the same test rows and the scores "
+                                                 "are held against each other. The test rows help to choose, so "
+                                                 "the best of these scores is too high.")
+        else:
+            report("S11", outside_loops[1].line, "More than one model is scored on the same test rows. If the best one "
+                                                 "is then picked, its test score is too high.", "possible")
 
 
 def random_splits(flow: Flow) -> list[Event]:

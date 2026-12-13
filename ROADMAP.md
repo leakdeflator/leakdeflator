@@ -92,6 +92,7 @@ The repository is `github.com/leakdeflator/leakdeflator` (moved on 10 December 2
 | #35 | WP11, ticket 1 | Mohammad: a third outside set for the script check, fixed with its "before" run before the reader changes |
 | #36 | WP11, ticket 2 | Mohammad: the script check sees splits written by hand and parts loaded from files |
 | #37 | WP11, ticket 3 | Mohammad: the script check follows classes, their fields and methods |
+| #38 | WP11, ticket 4 | Mohammad: test scores are followed, so a comparison of them on the test rows is found |
 
 ---
 
@@ -265,7 +266,11 @@ run (E2), so table T5 keeps the final run's reader until both authors decide (G1
   (12 before); the five false alarms that went were parts loaded from files, not masks.
 - [x] **Ticket 3. Classes** (#37): fields, `__init__`, methods, parent classes of the script. No change on the
   99 notebooks, which hardly use classes; before this, code in a class got no finding at all.
-- [ ] **Ticket 4. Test rows used more than once:** wider S11, conditions fixed in the plan.
+- [x] **Ticket 4. Test rows used more than once** (#38): S11 is found when test scores of several models are
+  compared or gathered, or when `validation_data` is the test rows inside a loop over settings. Narrower than
+  *plan v1*: its two other conditions (the same kind of model tried twice; `validation_data` with no other
+  held-out rows) would call "found" what the code does not show, so they stay "possible" (G4). Development
+  result on the 99: 9 of 32 found with 2 false alarms (8 and 2 before); the wider rule gave 16 of 32 with 5.
 - [ ] **Ticket 5. Preprocessing fingerprint in the data:** a scaler fitted on all rows seen in the saved file.
 - [ ] **Ticket 6. Rebuild, don't run:** S1 to S3 measured with the user's own step and model, rebuilt from the
   script from an allow-list, nothing of the script executed.

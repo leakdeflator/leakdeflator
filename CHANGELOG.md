@@ -3,6 +3,10 @@
 ## [Unreleased]
 
 ### Added
+- The script check follows a score after it is computed. When the test scores of several models are held
+  against each other (`max(acc_a, acc_b)`, `acc_a > acc_b`, a list, dict or table of them), "test set used to
+  choose" is found; before, it was only possible. A network given the test rows as `validation_data` inside a
+  loop over settings is found too.
 - The script check follows code written inside a class: an object's fields, its `__init__`, its methods
   (also those of a parent class of the script) and one method calling another. A class built on a library's
   base (`BaseEstimator`, `nn.Module`, `Dataset`) is left alone, as before.
