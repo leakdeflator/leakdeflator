@@ -47,6 +47,8 @@ CHOOSERS = {"max", "min", "sorted", "argmax", "argmin", "idxmax", "idxmin", "nla
 SPLITTING_MODULES = ("model_selection", "cross_validation", "grid_search")     # the last two: before 0.18
 SCALE_FUNCTIONS = {"scale", "minmax_scale", "robust_scale", "maxabs_scale", "quantile_transform", "power_transform"}
 APPLIES = {"apply", "transform", "pipe", "map", "applymap", "agg", "aggregate"}
+# a class built on one of these is a model, a transformer or a data set of a library: it is not followed
+LIBRARY_BASES = ("Estimator", "Mixin", "Module", "Model", "Dataset", "Layer", "Callback")
 ROLE_WORDS = {"train": TRAIN, "tr": TRAIN, "test": TEST, "te": TEST, "holdout": TEST, "val": VAL, "valid": VAL,
               "validation": VAL, "dev": VAL}
 
@@ -247,6 +249,8 @@ class Flow:
         self.pieces: set[str] = set()         # names a loop over a table bound to one of its rows or columns
         self.names: dict[str, str] = {}       # local name -> qualified name of what was imported
         self.functions: dict[str, ast.FunctionDef] = {}
+        self.classes: dict[str, ast.ClassDef] = {}        # classes of the script's own, followed like functions
+        self.objects: list[tuple[str, dict[str, Value]]] = []     # (class, fields) of every object made from them
         self.env: dict[str, Value] = {}
         self.events: list[Event] = []
         self.loops: list[int] = []
@@ -412,6 +416,10 @@ class Flow:
                 self.names[alias.asname or root] = full if keeps_path else root
         elif isinstance(node, ast.FunctionDef):
             self.functions[node.name] = node
+        elif isinstance(node, ast.ClassDef):
+            bases = [b.attr if isinstance(b, ast.Attribute) else getattr(b, "id", "") for b in node.bases]
+            if not any(base.endswith(LIBRARY_BASES) for base in bases):
+                self.classes[node.name] = node
         elif isinstance(node, ast.Assign):
             value = self.value(node.value)
             for target in node.targets:
@@ -545,27 +553,65 @@ class Flow:
             self.assign(target.value, value, node)
         elif isinstance(target, ast.Subscript):
             # X[columns] = ..., data["new"] = ..., X.loc[:, columns] = ...: the table takes in what the value learned
-            root = target.value
-            while isinstance(root, (ast.Attribute, ast.Subscript)):
-                root = root.value
-            if isinstance(root, ast.Name) and self.env.get(root.id, Value()).data():
-                table = self.env[root.id]
+            kept, key = self.holder(target.value) or ({}, "")
+            if kept.get(key, Value()).data():
+                table = kept[key]
                 derived = table.derived
                 column = constant(target.slice)
                 if isinstance(column, str):
                     if value.data() and value.target and column not in self.target_columns:
                         derived = derived | {(column, node.lineno)}
                     table = replace(table, dropped=table.dropped - {column})
-                self.env[root.id] = replace(table, learned=table.learned | value.learned, derived=derived)
+                kept[key] = replace(table, learned=table.learned | value.learned, derived=derived)
         elif isinstance(target, ast.Attribute):
+            owner = self.value(target.value)
+            if owner.kind == "object":          # self.X_train = ...: a field, with the role its name states
+                self.objects[owner.constant][1][target.attr] = self.named(target.attr, value, node)
+                return
             # data.price = ...: a column written through its attribute
-            root = target.value
-            while isinstance(root, (ast.Attribute, ast.Subscript)):
-                root = root.value
-            if isinstance(root, ast.Name) and self.env.get(root.id, Value()).data():
-                table = self.env[root.id]
-                self.env[root.id] = replace(table, learned=table.learned | value.learned,
-                                            dropped=table.dropped - {target.attr})
+            kept, key = self.holder(target.value) or ({}, "")
+            if kept.get(key, Value()).data():
+                table = kept[key]
+                kept[key] = replace(table, learned=table.learned | value.learned, dropped=table.dropped - {target.attr})
+
+    def holder(self, node) -> tuple[dict, str] | None:
+        """Where the table behind X["a"], X.a or self.X["a"] is kept: the names, or the fields of an object."""
+        while isinstance(node, (ast.Attribute, ast.Subscript)):
+            if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name):
+                owner = self.env.get(node.value.id, Value())
+                if owner.kind == "object":
+                    return self.objects[owner.constant][1], node.attr
+            node = node.value
+        return (self.env, node.id) if isinstance(node, ast.Name) else None
+
+    def method(self, class_name: str, name: str) -> ast.FunctionDef | None:
+        """A method of a class of the script, looked up in its parents too."""
+        todo, seen = [class_name], set()
+        while todo:
+            current = self.classes.get(todo.pop(0))
+            if current is None or current.name in seen:
+                continue
+            seen.add(current.name)
+            for item in current.body:
+                if isinstance(item, ast.FunctionDef) and item.name == name:
+                    return item
+            todo += [getattr(b, "id", "") for b in current.bases]
+        return None
+
+    def new_object(self, class_name: str, node: ast.Call) -> Value:
+        """Experiment(data): an object with fields, and its __init__ followed."""
+        self.objects.append((class_name, {}))
+        made = Value("object", constant=len(self.objects) - 1)
+        self.call_method(made, "__init__", node)
+        return made
+
+    def call_method(self, owner: Value, name: str, node: ast.Call) -> Value:
+        function = self.method(self.objects[owner.constant][0], name)
+        args, keywords = self.arguments(node)
+        if function is None or self.depth >= 3:
+            return Value()
+        static = any(getattr(d, "id", "") == "staticmethod" for d in function.decorator_list)
+        return self.inline_with(function, args if static else [owner, *args], keywords)
 
     def named(self, name: str, value: Value, node) -> Value:
         """Give a split output, or a part cut out of the full table, the role its name states."""
@@ -655,6 +701,8 @@ class Flow:
     def attribute(self, node: ast.Attribute) -> Value:
         base = self.value(node.value)
         name = node.attr
+        if base.kind == "object":
+            return self.objects[base.constant][1].get(name, Value())
         if base.kind == "estimator" and base.estimator is not None:
             estimator = base.estimator
             if name == "best_score_":
@@ -756,9 +804,13 @@ class Flow:
         if isinstance(function, ast.Name):
             if function.id in self.functions:
                 return self.inline(self.functions[function.id], node)
+            if function.id in self.classes:
+                return self.new_object(function.id, node)
             return self.builtin(function.id, node)
         if isinstance(function, ast.Attribute):
             base = self.value(function.value)
+            if base.kind == "object":
+                return self.call_method(base, function.attr, node)
             args, keywords = self.arguments(node)
             if function.attr == "pop" and isinstance(function.value, ast.Name) and base.data():
                 self.take_out(function.value.id, strings(node), node)
@@ -767,12 +819,9 @@ class Flow:
             if base.kind in ("data", "stat", "groupby", "window", "index", "prediction"):
                 result = self.data_method(base, function.attr, node, args, keywords)
                 if keywords.get("inplace", Value()).constant is True and result.learned:
-                    root = function.value
-                    while isinstance(root, (ast.Attribute, ast.Subscript)):
-                        root = root.value
-                    if isinstance(root, ast.Name) and self.env.get(root.id, Value()).data():
-                        table = self.env[root.id]
-                        self.env[root.id] = replace(table, learned=table.learned | result.learned)
+                    kept, key = self.holder(function.value) or ({}, "")
+                    if kept.get(key, Value()).data():
+                        kept[key] = replace(kept[key], learned=kept[key].learned | result.learned)
                 return result
             if function.attr in ("values", "items", "keys", "copy", "get") and base.kind == "tuple":
                 return base

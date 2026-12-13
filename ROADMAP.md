@@ -91,6 +91,7 @@ The repository is `github.com/leakdeflator/leakdeflator` (moved on 10 December 2
 | #34 | WP6c | The documents brought up to `main`: architecture diagram, user guide, README; the boxes' text follows the window's scale (150% on Windows) |
 | #35 | WP11, ticket 1 | Mohammad: a third outside set for the script check, fixed with its "before" run before the reader changes |
 | #36 | WP11, ticket 2 | Mohammad: the script check sees splits written by hand and parts loaded from files |
+| #37 | WP11, ticket 3 | Mohammad: the script check follows classes, their fields and methods |
 
 ---
 
@@ -262,7 +263,8 @@ run (E2), so table T5 keeps the final run's reader until both authors decide (G1
   take the role their names state. S9 is "possible" when two parts are picked by unrelated filters (G3).
   Development result on the 99 notebooks: overlap false alarms 1 of 91 (6 before), preprocessing 13 of 20
   (12 before); the five false alarms that went were parts loaded from files, not masks.
-- [ ] **Ticket 3. Classes:** methods and fields are followed.
+- [x] **Ticket 3. Classes** (#37): fields, `__init__`, methods, parent classes of the script. No change on the
+  99 notebooks, which hardly use classes; before this, code in a class got no finding at all.
 - [ ] **Ticket 4. Test rows used more than once:** wider S11, conditions fixed in the plan.
 - [ ] **Ticket 5. Preprocessing fingerprint in the data:** a scaler fitted on all rows seen in the saved file.
 - [ ] **Ticket 6. Rebuild, don't run:** S1 to S3 measured with the user's own step and model, rebuilt from the

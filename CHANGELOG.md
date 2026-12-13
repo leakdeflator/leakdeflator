@@ -3,6 +3,9 @@
 ## [Unreleased]
 
 ### Added
+- The script check follows code written inside a class: an object's fields, its `__init__`, its methods
+  (also those of a parent class of the script) and one method calling another. A class built on a library's
+  base (`BaseEstimator`, `nn.Module`, `Dataset`) is left alone, as before.
 - The script check sees a split that is written by hand: a mask and its negation (`X[m]`, `X[~m]`), a
   comparison and its opposite (`day < d`, `day >= d`), a column that says the part (`part == "train"`,
   `is_train == 1`), a permutation or a range cut in two, `train_test_split` on row numbers, and `np.split`.
