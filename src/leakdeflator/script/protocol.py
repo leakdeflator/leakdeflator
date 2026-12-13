@@ -154,5 +154,6 @@ def read_protocol(flow: Flow) -> Protocol:
               if e.kind == "eval" and e.estimator is not None and e.value.role in HELD_OUT]
     fitted = [e.estimator for e in flow.events if e.kind == "fit" and e.estimator is not None
               and e.estimator.final().category in ("model", "unknown")]
-    chosen = (scored or fitted or [None])[-1]
+    cross_validated = [e.estimator for e in flow.events if e.kind == "cv" and e.estimator is not None]
+    chosen = (scored or fitted or cross_validated or [None])[-1]
     return Protocol(steps, rebuilt_model(chosen, flow.names) if chosen is not None else None)

@@ -84,6 +84,13 @@ def test_a_search_over_a_pipeline():
     assert "RandomizedSearchCV" in model.note
 
 
+def test_a_model_that_is_only_cross_validated_is_the_model():
+    text = ("from sklearn.model_selection import cross_val_score\nfrom sklearn.neighbors import KNeighborsClassifier\n"
+            "knn = KNeighborsClassifier(n_neighbors=7)\nprint(cross_val_score(knn, X, y, cv=5).mean())\n")
+    assert model_of(text).text() == "KNeighborsClassifier(n_neighbors=7)"
+    assert model_of(text + f"model = {PIPE}\n" + SCORE).text().startswith("Pipeline(")      # a scored model comes first
+
+
 def test_a_plain_model_has_no_note():
     model = model_of("model = LogisticRegression()\n" + SCORE)
     assert model.ok and model.note == "" and model.text() == "LogisticRegression()"
