@@ -117,6 +117,7 @@ class Value:
     hand: bool = False        # an index built by hand: a permutation, a range, the output of a split
     guessed: bool = False     # its role comes from the order of the code alone, not from a name or a use
     loaded: bool = False      # just read from a file whose path does not say which part it holds
+    against: Value | None = None    # a prediction with the true values taken away from it: those true values
 
     def data(self) -> bool:
         return self.kind == "data"
@@ -149,14 +150,30 @@ def looks_like(name: str, vocabulary: set[str]) -> bool:
 
 OPPOSITES = {ast.Lt: ("lt", False), ast.GtE: ("lt", True), ast.Gt: ("gt", False), ast.LtE: ("gt", True),
              ast.Eq: ("eq", False), ast.NotEq: ("eq", True)}
-FITS = ("fit", "fit_transform", "fit_resample", "fit_predict", "partial_fit")
+FITS = ("fit", "fit_transform", "fit_resample", "fit_sample", "fit_predict", "partial_fit")
 INDEX_MAKERS = ("permutation", "randperm", "arange")
 CLUSTER_SCORES = ("silhouette_score", "silhouette_samples", "davies_bouldin_score", "calinski_harabasz_score")
 # calls only a table has: an object of unknown origin they are made on was a table all along
 SHAPERS = ("fillna", "dropna", "drop", "astype", "reset_index", "set_index", "sort_values", "merge")
 # a text tokenizer of Keras learns its vocabulary like a vectorizer does, under other method names
 OTHER_NAMES = {"fit_on_texts": "fit", "fit_on_sequences": "fit", "texts_to_sequences": "transform",
-               "texts_to_matrix": "transform", "sequences_to_matrix": "transform"}
+               "texts_to_matrix": "transform", "sequences_to_matrix": "transform",
+               "fit_sample": "fit_resample"}        # the name imbalanced-learn used before 0.4
+SUMMED_UP = ("mean", "sum", "average", "median", "nanmean", "nansum")
+
+
+def either(one: Value, other: Value) -> Value:
+    """A helper came back from one of two returns: the value keeps what it learned on either way."""
+    if one == other or other.kind == "other":
+        return one
+    if one.kind == "other":
+        return other
+    if one.kind == other.kind == "tuple" and len(one.items) == len(other.items):
+        return replace(one, items=tuple(either(a, b) for a, b in zip(one.items, other.items)))
+    if one.kind == other.kind and one.kind in ("data", "stat", "prediction", "index"):
+        return replace(one, learned=one.learned | other.learned, derived=one.derived | other.derived,
+                       dropped=one.dropped & other.dropped)
+    return one
 
 
 def mask_key(node) -> tuple[str, bool] | None:
@@ -268,6 +285,7 @@ class Flow:
         self.events: list[Event] = []
         self.loops: list[int] = []
         self.depth = 0
+        self.returns: list[list[Value]] = []     # per helper being followed: what its early returns gave back
         self.origins = 0
         self.target_columns = self.find_target_columns() | ({target} if target else set())
         self.chooses = self.finds_chooser()
@@ -292,7 +310,7 @@ class Flow:
             if not isinstance(node, ast.Call):
                 continue
             called = node.func.attr if isinstance(node.func, ast.Attribute) else getattr(node.func, "id", "")
-            takes_y = called in ("fit", "fit_transform", "fit_resample", "train_test_split", "score",
+            takes_y = called in ("fit", "fit_transform", "fit_resample", "fit_sample", "train_test_split", "score",
                                  *CROSS_VALIDATION)
             position = 2 if called in CROSS_VALIDATION else 1
             if takes_y and len(node.args) > position and isinstance(node.args[position], ast.Name):
@@ -468,7 +486,11 @@ class Flow:
             self.loops.pop()
         elif isinstance(node, ast.If):
             self.value(node.test)
-            self.branches(node.body, node.orelse)
+            way = self.settled(node.test)
+            if way is None:
+                self.branches(node.body, node.orelse)
+            else:
+                self.block(node.body if way else node.orelse)
         elif isinstance(node, (ast.With, ast.AsyncWith)):
             for item in node.items:
                 value = self.value(item.context_expr)
@@ -482,10 +504,19 @@ class Flow:
     def branches(self, body, orelse) -> None:
         """Either branch of an if may have run: a table keeps what it learned in one of them."""
         start = dict(self.env)
-        self.block(body)
+        first = self.came_back(body)
         after_body = self.env
         self.env = dict(start)
-        self.block(orelse)
+        second = self.came_back(orelse)
+        if first is not None and second is not None:
+            raise Returned(either(first, second))
+        if first is not None or second is not None:
+            if not self.returns:
+                raise Returned(first if first is not None else second)
+            self.returns[-1].append(first if first is not None else second)
+            if second is not None:
+                self.env = after_body          # the code goes on only from the branch that did not return
+            return
         merged = dict(self.env)
         for name, value in after_body.items():
             other = merged.get(name)
@@ -499,11 +530,43 @@ class Flow:
                 merged[name] = value
         self.env = merged
 
+    def came_back(self, statements) -> Value | None:
+        """Run a branch. If it ends in a return, give the returned value back (None: it did not return)."""
+        try:
+            self.block(statements)
+        except Returned as returned:
+            return returned.value
+        return None
+
+    def settled(self, test) -> bool | None:
+        """Inside a helper, a condition on a value the call states outright: which way it goes (None: not known)."""
+        if self.depth == 0:
+            return None
+        if isinstance(test, ast.UnaryOp) and isinstance(test.op, ast.Not):
+            inner = self.settled(test.operand)
+            return None if inner is None else not inner
+        if isinstance(test, ast.Name):
+            value = self.env.get(test.id)
+            return value.constant if value is not None and isinstance(value.constant, bool) else None
+        if isinstance(test, ast.Compare) and len(test.ops) == 1 and isinstance(test.left, ast.Name):
+            value, said = self.env.get(test.left.id), test.comparators[0]
+            if value is None or value.kind != "constant" or not isinstance(said, ast.Constant):
+                return None
+            same = value.constant == said.value and type(value.constant) is type(said.value)
+            if isinstance(test.ops[0], (ast.Eq, ast.Is)):
+                return same
+            if isinstance(test.ops[0], (ast.NotEq, ast.IsNot)):
+                return not same
+        return None
+
     def loop(self, target, iterable, body, node) -> None:
         value = self.value(iterable)
         self.loops.append(id(node))
         self.loop_names.append({n.id for n in ast.walk(target) if isinstance(n, ast.Name)})
         self.bind_loop(target, value, node)
+        for name in self.loop_names[-1]:        # a loop variable has no one stated value
+            if self.env.get(name, Value()).kind == "constant":
+                self.env[name] = Value()
         self.block(body)
         self.loops.pop()
         self.loop_names.pop()
@@ -644,6 +707,12 @@ class Flow:
         """How many of the values are scores computed on the test rows."""
         return sum(v.kind == "score" and v.role == TEST and not v.fold for v in self.flat(values))
 
+    def by_hand(self, node, value: Value) -> Value | None:
+        """np.mean((pred - y_test) ** 2): the errors summed up are a score, written without a metric function."""
+        if value.kind == "prediction" and value.against is not None:
+            return self.evaluation(node, [value, value.against], None)
+        return None
+
     def keep_score(self, name: str, values) -> None:
         """scores[name] = ..., scores.append(...): two test scores in one place are there to be compared."""
         if self.test_scores(values):
@@ -698,7 +767,12 @@ class Flow:
         if isinstance(node, ast.Call):
             return self.call(node)
         if isinstance(node, ast.BinOp):
-            return self.combine([self.value(node.left), self.value(node.right)])
+            sides = [self.value(node.left), self.value(node.right)]
+            result = self.combine(sides)
+            truth = next((v for v in sides if v.data()), None)
+            if isinstance(node.op, ast.Sub) and result.kind == "prediction" and truth is not None:
+                return replace(result, against=truth)       # pred - y_test: the errors of the prediction
+            return result
         if isinstance(node, ast.UnaryOp):
             return self.value(node.operand)
         if isinstance(node, ast.BoolOp):
@@ -897,6 +971,10 @@ class Flow:
             self.compares = True
         if name in ("round", "float", "abs") and args and args[0].kind == "score":
             return args[0]
+        if name == "sum" and args:
+            score = self.by_hand(node, args[0])
+            if score is not None:
+                return score
         if name == "next" and args:
             return self.fold_parts(args[0], node) if args[0].kind == "folds" else args[0]
         if name in ("enumerate", "zip", "list", "tuple", "reversed", "sorted", "iter"):
@@ -938,7 +1016,12 @@ class Flow:
         for name, value in keywords.items():
             if name in names:
                 self.env[name] = value
+        defaults = function.args.defaults
+        for name, default in zip(names[len(names) - len(defaults):], defaults):
+            if name not in keywords and names.index(name) >= len(args) and isinstance(default, ast.Constant):
+                self.env[name] = Value("constant", constant=default.value)
         self.depth += 1
+        self.returns.append([])
         try:
             self.block(function.body)
             result = Value()
@@ -947,6 +1030,9 @@ class Flow:
         finally:
             self.depth -= 1
             self.env = saved
+            earlier = self.returns.pop()
+        for value in earlier:
+            result = either(result, value)
         return result
 
     def pass_through(self, args: list[Value], learn_from_all: bool = False) -> Value:
@@ -1035,7 +1121,13 @@ class Flow:
         if qualified.startswith("sklearn.metrics") and name in CLUSTER_SCORES:
             return Value()          # how well clusters hold together: there is no held-out part to speak of
         if qualified.startswith("sklearn.metrics") and name not in ("make_scorer", "get_scorer"):
-            return self.evaluation(node, args, None)
+            return self.evaluation(node, [*args, *keywords.values()], None)
+        if library in ("numpy", "math") and args and args[0].kind == "score":
+            return args[0]          # np.sqrt(mse), np.round(acc, 3)
+        if library == "numpy" and name in SUMMED_UP and args:
+            score = self.by_hand(node, args[0])
+            if score is not None:
+                return score
         if qualified == "sklearn.utils.resample":
             table = self.pass_through(args)
             if keywords.get("replace", Value("constant", constant=True)).constant is not False and table.data():
@@ -1202,6 +1294,10 @@ class Flow:
                 named = strings(node)[0] if method == "transform" and strings(node) else method
                 return self.statistic(base, named, node, {})
             return base
+        if method in SUMMED_UP:
+            score = self.by_hand(node, base)
+            if score is not None:
+                return score
         if base.kind in ("stat", "index", "prediction"):
             return replace(base, learned=base.learned | frozenset().union(*[v.learned for v in values]))
         if method in STATISTICS:
