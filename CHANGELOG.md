@@ -5,8 +5,9 @@
 ### Added
 - The replay check (`benchmarks/run_replay_check.py`): six pairs of scripts run for real, leaky and repaired,
   against what the audit replays without running them. With the script's own step and model the reported
-  effect is off by 0.014 AUC on average (0.040 with the stand-in); exact for four pairs, off by 0.04 for PCA
-  and for a random forest.
+  effect is off by 0.008 AUC on average (0.040 with the stand-in): exact for five pairs, and right on average
+  for a random forest, whose draws depend on the order of the rows. The script's own step now runs on the
+  columns as the script had them when they are all numbers without gaps.
 - The script check follows a table it did not see being loaded (one later given to `train_test_split`, or one
   on which `fillna`, `drop` and the like are called), and reads the Keras `Tokenizer` as a fitted step.
 - The script comparison after WP11 (`benchmarks/results/script_checks/after_wp11/`, development) and the

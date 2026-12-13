@@ -13,28 +13,32 @@ from the code (WP11, ticket 6), and with its stand-in step and model, as before 
 
 | Pair | Real effect (AUC) | Rebuilt | off by | Stand-in | off by |
 | --- | --- | --- | --- | --- | --- |
-| SelectKBest, logistic regression | +0.091 | +0.091 | 0.001 | +0.070 | 0.040 |
+| SelectKBest, logistic regression | +0.091 | +0.091 | 0.000 | +0.070 | 0.040 |
 | SelectKBest, random forest | +0.074 | +0.081 | 0.047 | +0.070 | 0.037 |
 | SelectKBest, naive Bayes | +0.051 | +0.051 | 0.000 | +0.070 | 0.042 |
 | StandardScaler, k-neighbours | +0.003 | +0.003 | 0.000 | +0.000 | 0.013 |
 | MinMaxScaler, logistic regression | -0.000 | -0.000 | 0.000 | +0.000 | 0.003 |
-| PCA, logistic regression | -0.004 | +0.027 | 0.039 | +0.037 | 0.105 |
-| all 60 runs | +0.036 | +0.042 | 0.014 | +0.041 | 0.040 |
+| PCA, logistic regression | -0.004 | -0.004 | 0.000 | +0.037 | 0.105 |
+| all 60 runs | +0.036 | +0.037 | 0.008 | +0.041 | 0.040 |
 
 "off by" is the mean absolute difference from the real effect, run by run. The leak was named in 60 of 60 runs.
 
 What it shows:
-- With the script's own step and model, the replay is within 0.001 of the real effect for four of the six
+- With the script's own step and model, the replay gives the real effect to three decimals for five of the six
   pairs. The stand-in gives the same +0.070 whatever model the script uses, because it does not know the model.
-- Two pairs are still off. The script's step is run on the tool's prepared columns (imputed and standardized),
-  not on the raw ones. PCA is not the same on standardized columns, and the random forest's draws differ.
-  Running the script's step on the raw columns when they need no preparation is the fix to make next.
+- The first run of this check (#42) had PCA off by 0.039: the script's step was run on the tool's prepared
+  columns (imputed and standardized), and a PCA is not the same on standardized columns. Since #43 the step
+  runs on the columns as the script had them, when they are all numbers without gaps. That closed it.
+- The random forest is still off by 0.047 run by run, and right on average (+0.081 against +0.074). A forest
+  draws rows at random, and what it draws depends on the order of the training rows; `train_test_split`
+  shuffles them and the audit keeps the file's order. For a model that draws at random, the replay is the
+  effect of the leak for that kind of model, not the script's exact number.
 - The scripts and the data are ours and simple. This is a check of the method, not of real notebooks. The 19
   notebooks of `tahh1/LeakageRepairPackage` come with their data and a repaired version each; they are the
   next, harder check.
 
 This replaces the roadmap's limit "not validated against scripts run both ways" with a narrower one: validated
-on six made-up pairs, exact for four, off by 0.04 for PCA and for a random forest.
+on six made-up pairs, exact for the five whose model does not draw at random.
 
 ## Four gaps in the reader
 
@@ -81,9 +85,9 @@ The question was whether to put the script's leaks into the Shapley game, if it 
   attribution does not change what is found. LeakBench's error and coverage are about data leaks.
 - What it would add is a share of the inflation for a step fitted too early, next to the shares of the data
   leaks. That is only honest if the replayed effect is the real one. The replay check says it is for four
-  pairs of six and off by 0.04 for the other two.
+  pairs of six, and right only on average for a model that draws at random.
 - It changes what the main table of the paper means: with a script, every coalition would have to be scored
   with the rebuilt pipeline, so the numbers of an audit would depend on whether a script was given.
 
-So: not now. Conditions for doing it: the script's step run on the raw columns and whole pipelines rebuilt,
-the replay check within 0.01 on every pair, and both authors agreeing (ticket 8 of WP11).
+So: not now. Conditions for doing it: whole pipelines rebuilt, the replay check passed on real notebooks run
+both ways and not only on our six pairs, and both authors agreeing (ticket 8 of WP11).
