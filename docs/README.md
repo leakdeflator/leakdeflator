@@ -254,6 +254,14 @@ hidden groups. So when you know the group column, give it: that is always better
 can also join several people into one group; the fix is then stricter than needed, and the corrected score is
 on the cautious side.
 
+### What the file shows about preprocessing
+
+If the file you audit was saved after scaling, it shows which rows the scaler was fitted on. A standardized
+column has mean 0 and standard deviation 1 on exactly those rows. When at least two columns are standardized
+over all rows, and not over the training rows alone, LeakDeflator says so in the summary and in the report:
+the scaling was fitted before the split. This is a note, not one of the fixes. It usually moves a score very
+little; **Check the preprocessing** measures how much. A file of raw values shows nothing, and nothing is said.
+
 ### The script check
 
 If you add the script or notebook (`.py` or `.ipynb`) that made the result, LeakDeflator reads it for 16

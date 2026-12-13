@@ -93,6 +93,7 @@ The repository is `github.com/leakdeflator/leakdeflator` (moved on 10 December 2
 | #36 | WP11, ticket 2 | Mohammad: the script check sees splits written by hand and parts loaded from files |
 | #37 | WP11, ticket 3 | Mohammad: the script check follows classes, their fields and methods |
 | #38 | WP11, ticket 4 | Mohammad: test scores are followed, so a comparison of them on the test rows is found |
+| #39 | WP11, ticket 5 | Mohammad: the preprocessing fingerprint, a scaler fitted on all rows seen in the saved file |
 
 ---
 
@@ -271,7 +272,10 @@ run (E2), so table T5 keeps the final run's reader until both authors decide (G1
   *plan v1*: its two other conditions (the same kind of model tried twice; `validation_data` with no other
   held-out rows) would call "found" what the code does not show, so they stay "possible" (G4). Development
   result on the 99: 9 of 32 found with 2 false alarms (8 and 2 before); the wider rule gave 16 of 32 with 5.
-- [ ] **Ticket 5. Preprocessing fingerprint in the data:** a scaler fitted on all rows seen in the saved file.
+- [x] **Ticket 5. Preprocessing fingerprint in the data** (#39, `core/fingerprint.py`): columns standardized
+  over all rows and not over the training rows alone, or scaled to 0–1 with an end reached by test rows only;
+  at least two columns. Kept apart from the checks (`Audit.fingerprint`), so `findings`, the game and every
+  committed result are unchanged (G2). Not yet shown in a panel of its own in the window.
 - [ ] **Ticket 6. Rebuild, don't run:** S1 to S3 measured with the user's own step and model, rebuilt from the
   script from an allow-list, nothing of the script executed.
 - [ ] **Ticket 7. Results and documents:** the script comparison again as a development result, the "after" run
