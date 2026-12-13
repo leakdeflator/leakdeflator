@@ -31,6 +31,21 @@ Development result on the 99 notebooks, our rows only (the other tools did not c
 | multi-test, found | 10 of 32, 2 false alarms of 67 | same |
 | multi-test, found or possible | 20 of 32, 7 false alarms | 22 of 32, 7 false alarms |
 
+### The comparison run again, and one hit lost on Yang et al.'s test files
+
+After all of WP13 the comparison with the six other script tools was run again (`after_wp13/`). Our row on
+the 99 notebooks is the one in the table above; the other tools' rows are the same as in `after_wp12/`. The
+development scripts (58 of 58, none of 34 clean ones flagged) and the paper's scripts (11 of 11) are
+unchanged.
+
+On Yang et al.'s 38 test files our row goes from 24 to 23 of 27 preprocessing leaks. The file is
+`nb_1080148`. Its helper `do_classify(..., standardize=False, ...)` standardizes on all rows inside
+`if standardize:`, and the notebook's only call leaves `standardize` at its default. Their test expects the
+leak, because their analysis does not look at which branch a call takes. Since task A the reader follows the
+condition as the call states it, so it no longer names a step that this notebook never runs. We count the lost
+hit and keep the behaviour: naming it would be a false alarm for the person who wrote the call. A helper that
+would leak with another argument is not reported at all for now; reporting it as "possible" could follow.
+
 ## The third outside set, last run
 
 With the reader as it is after task A: 10 of 13 preprocessing (12 with possible), 3 of 5 overlap, false alarms

@@ -509,7 +509,8 @@ user without a network (Linux and root are needed for that), and every score the
 19 run on today's libraries; for the 7 that share a score with an accepted repair, the leak was worth 0.008
 accuracy in one notebook and 0.002 or less in the others. `results/script_checks/wp13_notes.md` has the
 table, the replay check with whole pipelines, and the last run of the third outside set (unchanged). After
-this the third set is development material.
+this the third set is development material. The comparison with the other script tools after WP13 is in
+`results/script_checks/after_wp13/` (same command as above, with `--out .../after_wp13`).
 
 # The final run (E2, 12 December 2026)
 

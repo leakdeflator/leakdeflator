@@ -19,7 +19,8 @@
   early in one branch (`if method == "original": return X, y`) and resamples or scales in another is now read
   to its end, and the value it gives back keeps what it learned on either way. Inside a helper, a condition on
   a value the call states outright (`balance=False`, `method="original"`) is followed as stated. `fit_sample`,
-  the name imbalanced-learn used before 0.4, is read as `fit_resample`.
+  the name imbalanced-learn used before 0.4, is read as `fit_resample`. A step in a branch
+  the call turns off is therefore no longer named.
 - A score written by hand is a score: the true values taken away from a prediction and then summed up
   (`np.mean((pred - y_test) ** 2)`, `((y_test - pred) ** 2).mean()`) counts as an evaluation on those rows,
   and so does a metric called with keywords (`r2_score(y_true=..., y_pred=...)`).

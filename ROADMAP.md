@@ -301,6 +301,8 @@ run (E2), so table T5 keeps the final run's reader until both authors decide (G1
   `fit_sample`, and counts a score written by hand. Development result on the 99: overlap 6 of 8 (5),
   multi-test 10 of 32 found and 22 of 32 found or possible (20), false alarms unchanged. The multi-test
   notebooks still silent are PyTorch loops or cases the narrow meaning of the rule (G4) leaves out.
+  Yang et al.'s 38 test files: 23 of 27 (24). One expected leak sits in a branch the notebook's only call
+  turns off (`standardize=False`), and the reader now follows the call (`wp13_notes.md`).
 - [x] **WP13, task B** (#45, 13 December 2026): a pipeline the script scores is rebuilt with all its steps and
   used as the model of the replay; of a search, the model it goes over. Replay check, three new pairs with a
   pipeline or a search: off by 0.000 AUC from the scripts run for real (0.022 with the last step alone).
