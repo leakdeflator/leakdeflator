@@ -19,6 +19,23 @@ STREAM_REPEAT = 6
 STREAM_RESAMPLE = 7
 
 
+
+def as_text(values):
+    """Values as text labels, the same under pandas 2 and 3: a missing value becomes 'nan'.
+
+    pandas 3 keeps a missing value missing in `astype(str)`, so joining or sorting the labels failed on a text
+    column with empty cells (Titanic's 'Cabin', found in Mahdi's PC test, 14 December 2026). The labels are only
+    compared for equality, so their exact wording does not matter.
+    """
+    def text(value) -> str:
+        return "nan" if value is None or (isinstance(value, float) and np.isnan(value)) or value is pd.NA \
+            or value is pd.NaT else str(value)
+
+    if isinstance(values, pd.DataFrame):
+        return values.apply(lambda column: column.map(text))
+    return (values if isinstance(values, pd.Series) else pd.Series(values)).map(text)
+
+
 @dataclass
 class AuditState:
     """The data, the train/test split and the column roles for one audit.

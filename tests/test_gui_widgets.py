@@ -48,3 +48,36 @@ def test_the_scroll_bar_goes_when_the_column_fits_again(root, monkeypatch):
     root.update_idletasks()
     frame._fit()
     assert frame.bar.winfo_manager() == ""
+
+
+def test_buttons_redraw_while_a_drop_down_list_has_the_focus(root):
+    """Tk can give the focus to an open drop-down's list, which tkinter has no widget for: redrawing a button
+    then raised KeyError 'popdown' on Windows (14 December 2026)."""
+    from tkinter import ttk
+
+    from leakdeflator.gui import theme
+    from leakdeflator.gui.widgets import CheckBox, PillButton, has_focus
+
+    theme.apply(root)
+    root.deiconify()
+    combo = ttk.Combobox(root, values=["a", "b"])
+    button = PillButton(root, "Cancel")
+    box = CheckBox(root, "total_UPDRS", tkinter.BooleanVar(root))
+    for widget in (combo, button, box):
+        widget.pack()
+    root.update()
+    popdown = root.tk.call("ttk::combobox::PopdownWindow", combo)
+    listbox = f"{popdown}.f.l"
+    root.tk.call("wm", "deiconify", popdown)
+    root.tk.call("focus", "-force", listbox)
+    root.update()
+    assert str(root.tk.call("focus")) == listbox          # the focus is where tkinter has no widget
+    button.configure(state="disabled")                    # draws again, as when a step finishes
+    button.configure(state="normal")
+    box._draw()
+    assert not has_focus(button) and not has_focus(box)
+    button.focus_force()
+    root.update()
+    # whether the window may take the focus depends on the desktop (not on a busy CI machine running tests in
+    # parallel); has_focus must agree with Tk either way
+    assert has_focus(button) == (str(root.tk.call("focus")) == str(button))

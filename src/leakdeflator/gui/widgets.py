@@ -62,6 +62,16 @@ def background_of(widget) -> str:
         return theme.BACKGROUND
 
 
+
+def has_focus(widget) -> bool:
+    """Whether `widget` has the keyboard focus. Asked by name: Tk can hand the focus to a widget tkinter does not
+    know, such as the list of an open drop-down ('popdown'), where focus_displayof() raises KeyError (found on
+    Windows, 14 December 2026)."""
+    try:
+        return str(widget.tk.call("focus", "-displayof", widget._w)) == str(widget)
+    except tk.TclError:
+        return False
+
 class Panel(tk.Canvas):
     """A rounded box. Put its content in `.body`; the panel grows to the height of what is inside."""
 
@@ -174,7 +184,7 @@ class PillButton(tk.Canvas):
         if width < 4:
             width, height = pixels(self, "width"), pixels(self, "height")
         fill, outline, ink = self._colours()
-        if self.focus_displayof() is self and self.state == "normal":       # a ring for keyboard users
+        if has_focus(self) and self.state == "normal":       # a ring for keyboard users
             rounded(self, 0, 0, width - 1, height - 1, 12, fill="", outline=theme.ACCENT_SOFT, width=3)
         rounded(self, 2, 2, width - 3, height - 3, 10, fill=fill, outline=outline)
         self.create_text(width / 2, height / 2, text=self.text, font=self.font, fill=ink)
@@ -310,7 +320,7 @@ class CheckBox(tk.Canvas):
             return
         self.delete("all")
         box, edge = px(self.BOX), px(2)
-        if self.focus_displayof() is self:            # a ring for keyboard users, as on the buttons
+        if has_focus(self):            # a ring for keyboard users, as on the buttons
             rounded(self, 0, 0, box + edge * 2, box + edge * 2 + 1, px(7), fill="", outline=theme.ACCENT, width=2,
                     tags="focus")
         if self.variable.get():

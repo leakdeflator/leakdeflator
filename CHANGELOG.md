@@ -124,6 +124,12 @@
   T3 and the LeakBench figures come from the judged run (`results/detection`).
 
 ### Fixed
+- An audit stopped with "TypeError: sequence item 0: expected str instance, float found" when a text column had
+  empty cells (Titanic's `Cabin`) under pandas 3, which keeps a missing value missing in `astype(str)`; a group
+  column with empty cells failed under pandas 2 as well. Labels are now made by one helper (`as_text`), the same
+  under both. Found in Mahdi's PC test, 14 December 2026.
+- A button could fail to redraw, with "KeyError: 'popdown'", when the keyboard focus was in an open drop-down's
+  list (found on Windows in Mahdi's PC test, 14 December 2026): the focus is now asked by name.
 - The script check no longer takes `X[:5]` for a split, a cluster score for an evaluation, or "tr" in a name
   for training rows when the script has no "te".
 - The script check no longer says a model was "scored on rows it was trained on" when it was fitted on one
