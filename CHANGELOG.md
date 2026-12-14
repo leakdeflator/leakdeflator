@@ -3,6 +3,10 @@
 ## [Unreleased]
 
 ### Added
+- `benchmarks/run_leakverity_real.py`: LeakVerity and LeakDeflator on the seven real notebooks of
+  `LeakageRepairPackage` that run today, against their real effect (`results/script_checks/leakverity_real/`).
+  LeakVerity found the leak in four but gave a number for none (its repair failed in four, the other three are
+  outside what it replays); LeakDeflator named a leak in all seven and measured one, close to the real effect.
 - What choosing on the test set was worth is measured (S11). The models the script scores on its test rows are
   rebuilt from the code (several models, a list of models, or one model made in a loop over a written-out list
   or `range` of a setting), fitted on the training rows, and the luck of picking the best on the test rows is

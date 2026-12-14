@@ -339,6 +339,9 @@ run (E2), so table T5 keeps the final run's reader until both authors decide (G1
     leaks off by 0.000 over 100 real runs, the leak named in 130 of 130.
   - LeakVerity on the same scripts: exact on the script's own split (it runs the code), its headline off by
     0.028, no number for grid searches and `ColumnTransformer`.
+- [x] **LeakVerity on real notebooks** (#51, 14 December 2026): the seven real notebooks that run today.
+  LeakVerity found four leaks and gave no number (its repairs failed); LeakDeflator named seven and measured
+  one. `results/script_checks/leakverity_real/notes.md`.
 - [ ] **The fourth set** (`results/script_checks/fourth_set/`): 30 fresh notebooks, the reader frozen and run
   once. Waits for Mahdi's blind labels. The FSE 2026 request is drafted and waits to be sent.
 - [?] **Ticket 8. Code leaks as players of the Shapley game** — to decide by both authors (version 0.2). It
