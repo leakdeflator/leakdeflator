@@ -120,6 +120,8 @@
   T3 and the LeakBench figures come from the judged run (`results/detection`).
 
 ### Fixed
+- A button could fail to redraw, with "KeyError: 'popdown'", when the keyboard focus was in an open drop-down's
+  list (found on Windows in Mahdi's PC test, 14 December 2026): the focus is now asked by name.
 - The script check no longer takes `X[:5]` for a split, a cluster score for an evaluation, or "tr" in a name
   for training rows when the script has no "te".
 - The script check no longer says a model was "scored on rows it was trained on" when it was fitted on one
