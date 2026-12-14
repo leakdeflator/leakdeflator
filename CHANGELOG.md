@@ -142,6 +142,11 @@
   every category, so no score could be computed. The answer page showed only dashes, "n/a" and "nan", and a
   warning blamed too few test rows. A missing score now comes with its real reason and what to try, under the
   title and in the warnings. Found in Mahdi's PC test, 14 December 2026.
+- Measuring a target with more than two classes took minutes: with ROC AUC, every bootstrap resample was scored
+  one at a time by scikit-learn (the planted Wine case of Mahdi's PC test: about 5 minutes; 64 seconds for one
+  split's 2,000 resamples here). The resamples are now scored all at once, as for two classes: 1.9 seconds, with
+  the same numbers (differences below 1e-15) and the same missing ones. Probabilities that do not add up to 1
+  are still scored one at a time.
 - A warning about a small class says "the smallest class" when there are more than two.
 - The benchmark tables fill empty columns without the pandas 3 warning that this will fail in pandas 4.
 - An audit stopped with "TypeError: sequence item 0: expected str instance, float found" when a text column had

@@ -209,18 +209,10 @@ def weighted_scores(metric: Metric, ps: PredictionSet, weights: np.ndarray) -> n
     w = weights.astype(float)
     total = w.sum(axis=1)
     with np.errstate(invalid="ignore", divide="ignore"):
-        if metric.name == "roc_auc" and ps.proba is not None and len(ps.classes) == 2:
-            score = ps.proba[:, 1]
-            positive = ps.y_true == ps.classes[1]
-            order = np.argsort(score, kind="stable")
-            sorted_score = score[order]
-            starts = np.flatnonzero(np.r_[True, sorted_score[1:] != sorted_score[:-1]])
-            pos = np.add.reduceat(w[:, order] * positive[order], starts, axis=1)
-            neg = np.add.reduceat(w[:, order] * ~positive[order], starts, axis=1)
-            neg_below = np.cumsum(neg, axis=1) - neg
-            pairs = pos.sum(axis=1) * neg.sum(axis=1)
-            auc = (pos * (neg_below + 0.5 * neg)).sum(axis=1) / pairs
-            return np.where(pairs > 0, auc, np.nan)
+        if metric.name == "roc_auc" and ps.proba is not None and ps.classes is not None:
+            if len(ps.classes) == 2:
+                return _weighted_auc(ps.proba[:, 1], ps.y_true == ps.classes[1], w)
+            return _weighted_multiclass_auc(ps, w)
         if metric.name == "accuracy":
             correct = ps.predicted_labels() == ps.y_true
             return np.where(total > 0, (w * correct).sum(axis=1) / total, np.nan)
@@ -236,6 +228,39 @@ def weighted_scores(metric: Metric, ps: PredictionSet, weights: np.ndarray) -> n
             residual = (w * error ** 2).sum(axis=1)
             return np.where(spread > 0, 1 - residual / spread, np.nan)
     return None
+
+
+def _weighted_auc(score: np.ndarray, positive: np.ndarray, w: np.ndarray) -> np.ndarray:
+    """ROC AUC of one score against a yes/no truth, for every row of weights at once (ties count a half)."""
+    order = np.argsort(score, kind="stable")
+    sorted_score = score[order]
+    starts = np.flatnonzero(np.r_[True, sorted_score[1:] != sorted_score[:-1]])
+    pos = np.add.reduceat(w[:, order] * positive[order], starts, axis=1)
+    neg = np.add.reduceat(w[:, order] * ~positive[order], starts, axis=1)
+    neg_below = np.cumsum(neg, axis=1) - neg
+    pairs = pos.sum(axis=1) * neg.sum(axis=1)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        auc = (pos * (neg_below + 0.5 * neg)).sum(axis=1) / pairs
+    return np.where(pairs > 0, auc, np.nan)
+
+
+def _weighted_multiclass_auc(ps: PredictionSet, w: np.ndarray) -> np.ndarray | None:
+    """ROC AUC for more than two classes, each class against the rest and averaged (as `_roc_auc` asks of
+    scikit-learn), for every row of weights at once. A resample is missing (NaN) where scikit-learn would refuse
+    it: a class with no test row or no other row, or a label the model does not know. None (score one resample
+    at a time) when the probabilities do not add up to 1 or the classes are not in order, which scikit-learn
+    refuses as a whole."""
+    classes = np.asarray(ps.classes)
+    if ps.proba.shape[1] != len(classes) or not np.array_equal(np.unique(classes), classes):
+        return None
+    if not np.allclose(1, ps.proba.sum(axis=1)):
+        return None
+    per_class = [_weighted_auc(ps.proba[:, k], ps.y_true == label, w) for k, label in enumerate(classes)]
+    auc = np.mean(per_class, axis=0)
+    unknown = ~np.isin(ps.y_true, classes)
+    if unknown.any():
+        auc[(w[:, unknown] > 0).any(axis=1)] = np.nan
+    return auc
 
 
 def chance_score(metric: Metric, y_true) -> float | None:

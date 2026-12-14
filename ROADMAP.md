@@ -4,7 +4,8 @@ The shared task list of the LeakDeflator project: what is done, what is being wo
 in order. Both authors, and the AI assistants that help them, read this file first and keep it up to date.
 
 *Last updated: 14 December 2026: #52 merged (two crashes from Mahdi's PC test); one owner per task until the
-first release; M3 to M5 of the main bugs plan (what the target is, missing scores explained).*
+first release; M3 to M6 of the main bugs plan (what the target is, missing scores explained, fast
+multi-class AUC).*
 
 ---
 
@@ -380,11 +381,13 @@ run (E2), so table T5 keeps the final run's reader until Mahdi decides (G1).
     `python` on PATH; without imbalanced-learn there, both missed the oversampling scripts. Both now run with
     their own Python first on PATH (`b07eb91`), which restores the 5 December result. Deepchecks' predictive power
     score is not seeded: two runs of the same code differ on 39 of 322 cases, its rates by up to 3 points.
-- [ ] **E2b. Main bugs from Mahdi's PC test** — Mahdi (*Main bugs plan v2*, decisions J1 to J4 approved
-  14 December 2026). Two crashes fixed in #52. M3 to M5 in their own pull request: a whole-number target with
+- [ ] **E2b. Main bugs from Mahdi's PC test** — Mahdi (*Main bugs plan v3*, decisions J1 to J4 approved
+  14 December 2026). Two crashes fixed in #52. M3 to M6 in their own pull request: a whole-number target with
   more than 10 values one apart is a number, and the user can choose (`task=`, `--task`, Advanced options); a
   missing score says why and what to try; a fix that takes away more than half of the test rows is pointed
-  out; "the smallest class"; pandas 4 casts in the benchmark tables. No number of the paper changes. Next, M1
+  out; "the smallest class"; pandas 4 casts in the benchmark tables; M6, ROC AUC for more than two classes
+  scored for every resample at once (the planted Wine case went from about 5 minutes to seconds, same numbers).
+  No number of the paper changes. Next, M1
   and M2 (a guessed hidden ID must repeat, and must not stand in for the target), then the rerun of everything
   a data check feeds (J3).
 - [ ] **E3. Release** — Mahdi. Authors' names, emails, affiliations and ORCIDs in `pyproject.toml` and
