@@ -3,8 +3,8 @@
 The shared task list of the LeakDeflator project: what is done, what is being worked on, and what comes next,
 in order. Both authors, and the AI assistants that help them, read this file first and keep it up to date.
 
-*Last updated: 10 December 2026: WP10a merged (#22); WP10b, the evidence for Dr. Kadry's review, in this pull
-request.*
+*Last updated: 14 December 2026: #52 merged (two crashes from Mahdi's PC test); one owner per task until the
+first release.*
 
 ---
 
@@ -191,7 +191,7 @@ desktop window. No separate note to him is needed.
   evidence and documents first, the tool's defaults unchanged (decisions W1–W4 of *WP10 plan v1*, as
   recommended).
 - [x] **B10. The script check is reopened** (13 December 2026, Mohammad; approved by Mahdi on 13 December,
-  together with decisions G1 to G5 and WP12; WP13 and WP14 are not yet seen by him). B3 kept the
+  together with decisions G1 to G5 and WP12; WP13 and WP14 seen by him on 14 December 2026). B3 kept the
   script check as it was. Research on 13 December (*Script check: research and improvement plan*) found a
   public tool, LeakVerity (`github.com/Israt76/leakverity-ai`, first commit 20 November 2026), that runs a
   notebook, repairs its leaks and splits the score change with Shapley values, and showed where the reader
@@ -265,7 +265,7 @@ final numbers (*Report draft 1 review v2*).
 ### Phase S: the script check, second version (WP11) — Mohammad
 
 Plan: *WP11 plan v1* (13 December 2026). Deterministic and offline; no LLM. The reader changes after the final
-run (E2), so table T5 keeps the final run's reader until both authors decide (G1).
+run (E2), so table T5 keeps the final run's reader until Mahdi decides (G1).
 - [x] **Ticket 1. A third outside set** (#35): the 19 notebooks of `github.com/tahh1/LeakageRepairPackage`,
   rules in `benchmarks/results/script_checks/third_set_rules.md`, fixed before the reader changes. 3 of the 19
   are among the 99 and are left out. The reader before WP11: preprocessing 10 of 13 found (12 with
@@ -318,7 +318,7 @@ run (E2), so table T5 keeps the final run's reader until both authors decide (G1
   (both about zero).
 - [ ] **Could follow:** the same runs with the library versions the Dockerfiles pin (needs Docker), which
   would bring back up to eight more notebooks.
-- [x] **WP14, tasks 1 to 3** (#47, 14 December 2026; plan: *WP14 plan v1*). Not yet seen by Mahdi.
+- [x] **WP14, tasks 1 to 3** (#47, 14 December 2026; plan: *WP14 plan v1*). Seen by Mahdi on 14 December 2026.
   - The third set's misses were read now that the set is open: `np.c_[...]` lost the table, an empty frame
     filled column by column lost what it learned. Development result on the third set: overlap 4 of 5 (3),
     preprocessing 13 of 13 at found or possible (12), 10 of 13 at found.
@@ -332,7 +332,7 @@ run (E2), so table T5 keeps the final run's reader until both authors decide (G1
   - **Every found-level false alarm left on the 99 (six notebooks) is a disagreement with the label that a
     second reader has to settle**: `results/script_checks/label_review/` has the lines and a blind sheet.
     Until the sheet is filled, the counts above stand against the labels as they are.
-- [x] **WP14, tasks 4 to 7** (#48, 14 December 2026). Not yet seen by Mahdi. Notes: `wp14_notes.md`.
+- [x] **WP14, tasks 4 to 7** (#48, 14 December 2026). Seen by Mahdi on 14 December 2026. Notes: `wp14_notes.md`.
   - Choosing on the test set (S11) is measured with the script's own candidates (optimism bootstrap): +0.031
     against a real +0.042 over 30 runs, on the low side.
   - `ColumnTransformer` rebuilt; the training rows given in the script's order. Replay check: preprocessing
@@ -344,7 +344,7 @@ run (E2), so table T5 keeps the final run's reader until both authors decide (G1
   one. `results/script_checks/leakverity_real/notes.md`.
 - [ ] **The fourth set** (`results/script_checks/fourth_set/`): 30 fresh notebooks, the reader frozen and run
   once. Waits for Mahdi's blind labels. The FSE 2026 request is drafted and waits to be sent.
-- [?] **Ticket 8. Code leaks as players of the Shapley game** — to decide by both authors (version 0.2). It
+- [ ] **Ticket 8. Code leaks as players of the Shapley game** — kept for version 0.2 (Mahdi, 14 December 2026). It
   changes a fixed decision (script findings take no share of the inflation). Evaluated in WP12: it moves no
   benchmark, and needs the replay within 0.01 on every pair first.
 - **Related work the paper must add** (E4): LeakVerity; waldean's repair loop (runs the original and the
@@ -379,12 +379,12 @@ run (E2), so table T5 keeps the final run's reader until both authors decide (G1
     `python` on PATH; without imbalanced-learn there, both missed the oversampling scripts. Both now run with
     their own Python first on PATH (`b07eb91`), which restores the 5 December result. Deepchecks' predictive power
     score is not seeded: two runs of the same code differ on 39 of 322 cases, its rates by up to 3 points.
-- [ ] **E3. Release** — both. Authors' names, emails, affiliations and ORCIDs in `pyproject.toml` and
+- [ ] **E3. Release** — Mahdi. Authors' names, emails, affiliations and ORCIDs in `pyproject.toml` and
   `CITATION.cff` (still "YOUR NAME"); final related-work check in the week before submission; version `0.1.0` in
   both files (with `date-released`), CHANGELOG release section; repository public; Zenodo connected **before**
   the tag; tag `v0.1.0` and GitHub release; DOI in `README.md` and `CITATION.cff`; PyPI upload by an author with
   their own account. *Depends on:* E1, E2.
-- [ ] **E4. Paper text and submission** — both. Written from the final numbers with every limit listed below;
+- [ ] **E4. Paper text and submission** — Mahdi. Written from the final numbers with every limit listed below;
   SoftwareX: a short paper (3,000-word limit) and the open-source code (GitHub only in the code metadata
   table). *Depends on:* E2, E3.
 
@@ -392,43 +392,46 @@ run (E2), so table T5 keeps the final run's reader until both authors decide (G1
 
 ## How we work
 
-1. **Plan first.** Every work package starts with a plan file (template below). No code before both authors
-   agree. Changes go into a new version of the plan.
-2. **When something unplanned comes up**, pause and ask the authors with a recommendation, then continue from the
+1. **Plan first.** Every work package starts with a plan file (template below). No code before Mahdi
+   agrees. Changes go into a new version of the plan.
+2. **One owner per task until the first release.** Until version 0.1.0 is published, every task belongs to one
+   author, named next to it; the authors do not work on the same task together. Shared tasks and reviewing each
+   other's work start after the release (Mahdi, 14 December 2026).
+3. **When something unplanned comes up**, pause and ask Mahdi with a recommendation, then continue from the
    same point. Every decision is written back into the plan.
-3. **Tests first.** Write a step's tests, see them fail, then implement. After each step the full suite passes.
-4. **Rules set on some data are judged on other data.** Thresholds are tuned on development seeds or files and
+4. **Tests first.** Write a step's tests, see them fail, then implement. After each step the full suite passes.
+5. **Rules set on some data are judged on other data.** Thresholds are tuned on development seeds or files and
    reported from held-back ones; a set used to tune becomes development material.
-5. **Git flow, one branch at a time per author:** branch from an up-to-date `main`; commits; push; pull request
+6. **Git flow, one branch at a time per author:** branch from an up-to-date `main`; commits; push; pull request
    with **a written review before merging**; **16 green checks**; merge with
    **"Create a merge commit"** and a short extended description; delete the branch; then on each computer
    `git switch main && git pull && git branch -d <branch> && git fetch --prune`. **Never force-push `main`;
    never rewrite published history.**
-6. **Test locally on 5 setups before every push:** Python 3.10 with the oldest supported libraries (numpy 1.24,
+7. **Test locally on 5 setups before every push:** Python 3.10 with the oldest supported libraries (numpy 1.24,
    pandas 2.0, scikit-learn 1.3, scipy 1.10, matplotlib 3.7), Python 3.10 with the newest, 3.11, 3.13 and 3.14.
    Write in the pull request which setups ran.
-7. **Long runs are announced first** (over about 5 minutes), with a time estimate based on the largest case and
+8. **Long runs are announced first** (over about 5 minutes), with a time estimate based on the largest case and
    a faster option.
-8. **Main project first.** During a work package, fix only what blocks or breaks it; write improvements down
+9. **Main project first.** During a work package, fix only what blocks or breaks it; write improvements down
    here for later.
-9. **Accuracy and honesty.** Fix rules before seeing results, never tune on the numbers that are reported, and
+10. **Accuracy and honesty.** Fix rules before seeing results, never tune on the numbers that are reported, and
    report limits and negative results plainly.
-10. **Commits** have an imperative title in plain English (about 70 characters), a blank line and a short
+11. **Commits** have an imperative title in plain English (about 70 characters), a blank line and a short
     paragraph on what changed and why. The author is the person who pushes. Commits and pull requests carry
     **no AI co-author line, session link or "Generated with" footer**; AI assistance is disclosed in the paper.
-11. **Every pull request** adds a `CHANGELOG.md` entry under `[Unreleased]` (`### Added`, `### Changed` or
+12. **Every pull request** adds a `CHANGELOG.md` entry under `[Unreleased]` (`### Added`, `### Changed` or
     `### Fixed`, plain English for users) and pastes its test results into the description.
-12. **Stop and ask** when a test fails for a reason not understood, a change would alter the public API beyond
+13. **Stop and ask** when a test fails for a reason not understood, a change would alter the public API beyond
     the plan, anything touches Git history, or a step needs the supervisor.
-13. **Planning files** (outside the repository) have versioned names: a new file starts at v1, a changed file is
+14. **Planning files** (outside the repository) have versioned names: a new file starts at v1, a changed file is
     saved as the next version, an older version is never overwritten. A plan has: status; purpose; what exists
     today; design; steps with commit titles and tests; acceptance checks; time estimates; decisions with a
     recommended option and trade-offs; risks; out of scope; what is needed from the authors.
-14. **Reviews** (decided 8 December 2026): Mohammad has no time to review, so a pull request is merged when
+15. **Reviews** (decided 8 December 2026): Mohammad has no time to review, so a pull request is merged when
     Mahdi's assistant has reviewed it in writing (the review is pasted into the description or kept in the
     planning folder), the tests pass on the 5 local setups and the 16 CI checks are green. Mohammad may review
     any pull request after the fact.
-15. **Delivery by an AI assistant:** the assistant works on its own copy of the repository and makes
+16. **Delivery by an AI assistant:** the assistant works on its own copy of the repository and makes
     `git format-patch` files and a short command list, checked to give the same tree under `core.autocrlf` true
     and false; the author applies them with `git am --3way`, checks the tree hash and pushes. An author may also
     commit directly.
@@ -494,7 +497,7 @@ On a 2-core machine, run the setups one after another with `OMP_NUM_THREADS=1`: 
 
 ## Decisions that stay fixed
 
-Changing any of these needs both authors (and the supervisor where it changes the paper's claim).
+Changing any of these needs Mahdi's agreement (and the supervisor where it changes the paper's claim).
 
 - **The paper's central claim:** LeakDeflator measures how much leakage inflated a reported score and attributes
   that inflation to each leak, with intervals, from files alone, through a no-code desktop window. Every

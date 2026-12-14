@@ -97,6 +97,8 @@
   of 5; 3 notebooks left out because they are among the 99).
 
 ### Changed
+- ROADMAP: one owner per task until the first release (E3 and E4 are Mahdi's; Ticket 8 kept for version 0.2);
+  WP14 marked as seen by Mahdi.
 - CI runs the tests in parallel, one worker per core (`pytest -n auto --dist loadfile`, pytest-xdist), with
   one thread per worker. Each test file stays on one worker, so a file's shared setup runs once. The full
   suite passes the same way, coverage included; on a 2-core machine it takes 9 minutes with coverage.
