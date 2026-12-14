@@ -93,6 +93,9 @@
   of 5; 3 notebooks left out because they are among the 99).
 
 ### Changed
+- CI runs the tests in parallel, one worker per core (`pytest -n auto --dist loadfile`, pytest-xdist), with
+  one thread per worker. Each test file stays on one worker, so a file's shared setup runs once. The full
+  suite passes the same way, coverage included; on a 2-core machine it takes 9 minutes with coverage.
 - A `ColumnTransformer` or pipeline that holds only encoders is "possible" when fitted before the split, like
   a bare `OneHotEncoder`. Before, the wrapper made it "found".
 - `X.loc[:, columns]` takes every row and is no longer read as a part of the table. Rows filtered with a
