@@ -99,7 +99,12 @@ From the command line:
 leakdeflator data.csv --split split.csv --target y --group patient_id --out results/
 leakdeflator data.csv --split split.csv --target y --fail-above 0.02   # exit code 1 in CI if inflated
 leakdeflator data.csv --split split.csv --target y --ci-method percentile   # percentile instead of BCa
+leakdeflator data.csv --split split.csv --target grade --task number   # the target is a number, not categories
 ```
+
+LeakDeflator guesses what the target is: text, and up to 10 whole numbers (or more that are not one apart), are
+categories; decimals, and more than 10 whole numbers one apart (a grade, a count), are a number. `--task`
+(`task=` in Python, *What the target is* in the window) sets it when the guess is wrong.
 
 ## Reviewing someone else's results
 

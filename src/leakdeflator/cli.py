@@ -31,6 +31,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--date-format",
                         help="how the time column's dates are written, such as %%d/%%m/%%Y (default: ISO first, "
                              "then day/month or month/day decided from the data)")
+    parser.add_argument("--task", choices=["auto", "number", "categories"], default="auto",
+                        help="what the target is: a number (scored with r2, mae or rmse) or categories (scored with "
+                             "roc_auc, accuracy, ...). auto (default) guesses: decimals, more than 20 values, or "
+                             "more than 10 whole values one apart (grades, counts) are a number")
     parser.add_argument("--metric", default="auto", help="auto, roc_auc, accuracy, f1, balanced_accuracy, r2, mae or rmse")
     parser.add_argument("--drop-proxies", default="none",
                         help="flagged features to drop (target proxies, ID columns, columns whose empty cells "
@@ -56,7 +60,8 @@ def build_parser() -> argparse.ArgumentParser:
 
 def run(args: argparse.Namespace) -> int:
     common = dict(split=args.split, target=args.target, predictions=args.predictions, group_col=args.group,
-                  time_col=args.time, id_col=args.id, seed=args.seed, script=args.script)
+                  time_col=args.time, id_col=args.id, seed=args.seed, script=args.script,
+                  task=None if args.task == "auto" else args.task)
     if args.reported is not None:
         audit = Audit.review(args.data, reported=args.reported, reported_metric=args.reported_metric, **common)
     else:

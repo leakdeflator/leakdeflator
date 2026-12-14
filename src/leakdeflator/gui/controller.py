@@ -9,7 +9,7 @@ from pathlib import Path
 from leakdeflator.core.audit import ESTIMANDS, Audit, AuditResult, ReviewInfo
 from leakdeflator.core.detectors import ColumnDropDetector, suggest_group_columns
 from leakdeflator.core.errors import InputError
-from leakdeflator.core.evaluate import METRICS
+from leakdeflator.core.evaluate import METRICS, TASK_CHOICES
 from leakdeflator.core.game import ORDER
 from leakdeflator.core.sensitivity import effect_sentence
 from leakdeflator.io.loaders import read_table
@@ -65,7 +65,8 @@ SENSITIVITY_OFF_HINT = ("Needs LeakDeflator's own model, so it is not offered wh
 # groups to trust the interval, and a fixed model that does no better than one with no skill. They are shown
 # right under the numbers; the other warnings stay at the foot of the page.
 KEY_WARNING_STARTS = ("Only ", "Over 1% of bootstrap samples", "Some combinations of fixes left too few",
-                      "The fixes remove every test row", "After the fixes, the model")
+                      "ROC AUC needs test rows of every category", "The fixes remove every test row",
+                      "After the fixes, the model")
 
 # The window's first size and its smallest one, in pixels, and the room left on the screen for its frame and the
 # task bar or dock.
@@ -86,6 +87,8 @@ CHOICE_LABELS = {
                "mae": "MAE (mean absolute error)", "rmse": "RMSE (root mean squared error)"},
     "model": {"boosting": "Gradient boosting (default)", "linear": "Linear model"},
     "ci_method": {"bca": "BCa (default)", "percentile": "Percentile"},
+    "task": {"auto": "Chosen for me (default)", "number": "A number (grade, count, price)",
+             "categories": "Categories (classes, yes/no)"},
 }
 
 
@@ -247,6 +250,7 @@ class AuditRequest:
     n_boot: int = 2000
     n_repeats: int = 5
     ci_method: str = "bca"
+    task: str = "auto"
     review: bool = False
     reported_text: str | None = None
     reported_metric: str | None = None
@@ -292,6 +296,8 @@ class AuditRequest:
             return "options", f"Unknown metric '{self.metric}'."
         if self.model not in MODEL_CHOICES:
             return "options", f"Unknown model '{self.model}'."
+        if self.task not in TASK_CHOICES:
+            return "options", f"Unknown kind of target '{self.task}': choose a number or categories."
         if self.ci_method not in CI_METHOD_CHOICES:
             return "options", f"Unknown interval method '{self.ci_method}': choose bca or percentile."
         if self.date_format is not None and "%" not in self.date_format:
@@ -317,11 +323,28 @@ def build_audit(request: AuditRequest) -> Audit:
     request.validate()
     common = dict(split=request.split_column or request.split_file, target=request.target,
                   predictions=request.predictions_path, group_col=request.group_col, time_col=request.time_col,
-                  id_col=request.id_col, seed=request.seed, script=request.script_path)
+                  id_col=request.id_col, seed=request.seed, script=request.script_path,
+                  task=None if request.task == "auto" else request.task)
     if request.review:
         return Audit.review(request.data_path, reported=request.reported_text.strip(),
                             reported_metric=request.reported_metric, **common)
     return Audit.from_files(request.data_path, **common)
+
+
+def task_note(audit: Audit, chosen: str = "auto") -> str:
+    """How the target is read, for the findings page: the scores depend on it, and a guess can be wrong."""
+    target = audit.state.target
+    if audit.task == "regression":
+        kind, other = "a number", "categories"
+    else:
+        audited = list(audit.state.train_idx) + list(audit.state.test_idx)
+        n_values = audit.state.data[target].iloc[audited].nunique()
+        kind = "two categories" if audit.task == "binary" else f"{n_values:,} categories"
+        other = "a number, such as a grade or a count"
+    if chosen != "auto":
+        return f"'{target}' is read as {kind}, as you chose under Advanced options."
+    return (f"'{target}' is read as {kind}, guessed from its values. If it is {other}, change \"What the target "
+            f"is\" under Advanced options on the first step.")
 
 
 def estimand_hint(review: bool, has_predictions: bool) -> str:
@@ -394,6 +417,7 @@ class FindingCard:
     sentence: str
     count: str       # "1,199", or "" when there is nothing to count
     unit: str        # "test rows"
+    warning: str = ""    # a fix that takes away or moves more than half of the test rows (`removal_warning`)
 
 
 def _count(finding) -> tuple[str, str]:
@@ -454,8 +478,40 @@ def tidy(message: str, said_below: bool = False) -> str:
     return "".join(parts)
 
 
-def finding_cards(findings) -> list[FindingCard]:
-    """A card per finding that was detected, in the order the fixes are applied."""
+# A fix that takes away (or, for a new split, moves) more than this share of the test rows is pointed out on its
+# card before anything is measured: the score with the leaks fixed then rests on few rows, or on a guessed ID.
+BIG_REMOVAL = 0.5
+
+
+def removal_warning(finding, audit: Audit | None) -> str:
+    """A sentence for a card whose fix takes away more than half of the test rows, or "".
+
+    A test filter (and, when predictions are scored, every fix) removes the rows. In retrain mode a hidden-group
+    fix keeps them and makes a new split by the guessed ID, so the card asks to check the ID instead.
+    """
+    n_test = len(audit.state.test_idx) if audit is not None else 0
+    n = finding.n_affected or 0
+    if (not n_test or not finding.detected or finding.leak_type in COLUMN_LEAKS
+            or finding.leak_type == "batch_confounding" or n / n_test <= BIG_REMOVAL):
+        return ""
+    detector = audit.detectors.get(finding.leak_type)
+    if detector is None:
+        return ""
+    key = " + ".join(f"'{c}'" for c in finding.details.get("key_columns", ()))
+    check = f" Check that {key} really names one person or thing before measuring." if key else ""
+    share = f"{n:,} of {n_test:,} test rows ({n / n_test:.0%})"
+    if audit.mode == "predictions" or detector.kind == "test_filter":
+        return (f"This fix removes {share}, so the score with the leaks fixed rests on the {n_test - n:,} "
+                f"that are left.{check}")
+    if finding.leak_type == "hidden_groups":
+        return (f"{share} have the same {key} as a training row, so the fix makes a new split by "
+                f"it.{check}")
+    return ""
+
+
+def finding_cards(findings, audit: Audit | None = None) -> list[FindingCard]:
+    """A card per finding that was detected, in the order the fixes are applied. With the audit, a card whose
+    fix takes away most of the test rows says so."""
     cards = []
     for finding in _in_fix_order(f for f in findings if f.detected):
         if finding.leak_type == "batch_confounding":
@@ -463,7 +519,8 @@ def finding_cards(findings) -> list[FindingCard]:
         else:
             tag = "Check" if finding.leak_type in CHECK_LEAKS else "Found"
         sentence = tidy(finding.message, said_below=finding.leak_type in CHECK_LEAKS)
-        cards.append(FindingCard(finding.leak_type, label(finding.leak_type), tag, sentence, *_count(finding)))
+        cards.append(FindingCard(finding.leak_type, label(finding.leak_type), tag, sentence, *_count(finding),
+                                 warning=removal_warning(finding, audit)))
     return cards
 
 
@@ -776,6 +833,23 @@ def answer_title(result: AuditResult) -> tuple[str, str]:
     return "The leaks did not inflate the score", ""
 
 
+def unscored_line(result: AuditResult) -> str:
+    """Why a score on the page is missing and what to try, in plain words; "" when every score is there."""
+    reason = getattr(result, "unscored", None)       # stand-ins for a result may not have it
+    if reason is None or not (math.isnan(result.leaky) or math.isnan(result.corrected)):
+        return ""
+    if reason["why"] == "missing_category":
+        line = ("ROC AUC needs test rows of every category, and some categories have none. If the target is a "
+                "number, such as a grade or a count, choose \"A number\" under \"What the target is\" in Advanced "
+                "options")
+        if result.review is None:
+            line += "; otherwise choose accuracy as the metric there"
+        return line + "."
+    if reason["why"] == "no_rows":
+        return "the fixes leave no test rows to score."
+    return "too few test rows are left to score the model. A larger test set would make it measurable."
+
+
 def answer_lead(result: AuditResult) -> str:
     """The line under the title: the score before and after, or, when the leaks inflated it, the score before
     and how much better the leaks made it look."""
@@ -787,6 +861,11 @@ def answer_lead(result: AuditResult) -> str:
         scores, later = "score", "they score"
     else:
         who, scores, later = "The model", "scores", "it scores"
+    why = unscored_line(result)
+    if why:
+        if math.isnan(result.leaky):
+            return "No score could be computed: " + why
+        return f"{who} looked like {metric} {leaky}. The score with the leaks fixed could not be computed: {why}"
     if not result.shapley:
         return f"{who} {scores} {metric} {leaky}, and there was no leak in the data to fix."
     if _inflated(result):
@@ -844,7 +923,9 @@ def share_bars(result: AuditResult) -> list[ShareBar]:
         else:
             part = 0.0 if missing or not total else abs(value) / total
         kind = "lowers" if not missing and value < 0 else ("main" if position == 0 else "other")
-        if len(result.shapley) == 1:             # alone and last are the same thing, and both are the share
+        if missing:
+            note = "Not measured: the scores it is worked out from could not be computed (see above)."
+        elif len(result.shapley) == 1:           # alone and last are the same thing, and both are the share
             note = "The only leak that was fixed, so the whole difference is its own."
         else:
             note = (f"Fixed on its own: {fmt(result.game.alone.get(name), True)}. Added when the others are "

@@ -28,19 +28,66 @@ Task = Literal["binary", "multiclass", "regression"]
 ModelKind = Literal["boosting", "linear"]
 
 MAX_CLASSES = 20
+# Whole numbers with more distinct values than this, most of them one apart (grades 0 to 20, counts, ages), are
+# read as a number. Fewer values, or values far apart (class codes such as 10, 20, 30), stay categories.
+MANY_VALUES = 10
+# What the user can choose for the target: guessed, a number (regression) or categories (classification).
+TASK_CHOICES = ("auto", "number", "categories")
+MAX_CHOSEN_CLASSES = 100     # more values than this cannot be scored as categories
+
+
+def runs_in_order(values) -> bool:
+    """True when most steps between neighbouring distinct values are 1, as in a grade or a count."""
+    steps = np.diff(np.unique(np.asarray(values, dtype=float)))
+    return bool(len(steps)) and bool(np.mean(steps == 1) > 0.5)
 
 
 def detect_task(y: pd.Series) -> Task:
-    """Guess binary, multiclass or regression from the target column."""
+    """Guess binary, multiclass or regression from the target column.
+
+    Text and booleans are categories. Numbers are a number when some are not whole, when there are more than
+    `MAX_CLASSES` distinct values, or when there are more than `MANY_VALUES` that run in steps of 1.
+    """
     y = y.dropna()
     n_unique = y.nunique()
     if n_unique < 2:
         raise InputError("The target has only one distinct value, so there is nothing to predict.")
     is_number = pd.api.types.is_numeric_dtype(y) and not pd.api.types.is_bool_dtype(y)
     if is_number:
-        all_whole = bool(np.all(y.to_numpy(dtype=float) % 1 == 0))
+        values = y.to_numpy(dtype=float)
+        all_whole = bool(np.all(values % 1 == 0))
         if not all_whole or n_unique > MAX_CLASSES:
             return "regression"
+        if n_unique > MANY_VALUES and runs_in_order(values):
+            return "regression"
+    return "binary" if n_unique == 2 else "multiclass"
+
+
+def resolve_task(y: pd.Series, choice: str | None = None) -> Task:
+    """The task for a target column: guessed, or as the user chose it.
+
+    `choice` is None or "auto" (guessed), "number" (regression) or "categories" (binary with two values,
+    multiclass with more). "regression", "binary" and "multiclass" are taken as given, so code that already
+    knows its task keeps it.
+    """
+    if choice in (None, "auto"):
+        return detect_task(y)
+    if choice in ("binary", "multiclass"):
+        return choice
+    if choice not in ("number", "regression", "categories"):
+        raise InputError(f"Unknown kind of target '{choice}'. Choose one of: {', '.join(TASK_CHOICES)}.")
+    y = y.dropna()
+    n_unique = y.nunique()
+    if n_unique < 2:
+        raise InputError("The target has only one distinct value, so there is nothing to predict.")
+    if choice in ("number", "regression"):
+        if not pd.api.types.is_numeric_dtype(y) or pd.api.types.is_bool_dtype(y):
+            raise InputError(f"The target '{y.name}' holds text or yes/no values, so it cannot be scored as a "
+                             f"number. Choose categories, or let LeakDeflator choose.")
+        return "regression"
+    if n_unique > MAX_CHOSEN_CLASSES:
+        raise InputError(f"The target '{y.name}' has {n_unique:,} different values, too many to score as "
+                         f"categories. Choose a number, or let LeakDeflator choose.")
     return "binary" if n_unique == 2 else "multiclass"
 
 
@@ -162,18 +209,10 @@ def weighted_scores(metric: Metric, ps: PredictionSet, weights: np.ndarray) -> n
     w = weights.astype(float)
     total = w.sum(axis=1)
     with np.errstate(invalid="ignore", divide="ignore"):
-        if metric.name == "roc_auc" and ps.proba is not None and len(ps.classes) == 2:
-            score = ps.proba[:, 1]
-            positive = ps.y_true == ps.classes[1]
-            order = np.argsort(score, kind="stable")
-            sorted_score = score[order]
-            starts = np.flatnonzero(np.r_[True, sorted_score[1:] != sorted_score[:-1]])
-            pos = np.add.reduceat(w[:, order] * positive[order], starts, axis=1)
-            neg = np.add.reduceat(w[:, order] * ~positive[order], starts, axis=1)
-            neg_below = np.cumsum(neg, axis=1) - neg
-            pairs = pos.sum(axis=1) * neg.sum(axis=1)
-            auc = (pos * (neg_below + 0.5 * neg)).sum(axis=1) / pairs
-            return np.where(pairs > 0, auc, np.nan)
+        if metric.name == "roc_auc" and ps.proba is not None and ps.classes is not None:
+            if len(ps.classes) == 2:
+                return _weighted_auc(ps.proba[:, 1], ps.y_true == ps.classes[1], w)
+            return _weighted_multiclass_auc(ps, w)
         if metric.name == "accuracy":
             correct = ps.predicted_labels() == ps.y_true
             return np.where(total > 0, (w * correct).sum(axis=1) / total, np.nan)
@@ -189,6 +228,39 @@ def weighted_scores(metric: Metric, ps: PredictionSet, weights: np.ndarray) -> n
             residual = (w * error ** 2).sum(axis=1)
             return np.where(spread > 0, 1 - residual / spread, np.nan)
     return None
+
+
+def _weighted_auc(score: np.ndarray, positive: np.ndarray, w: np.ndarray) -> np.ndarray:
+    """ROC AUC of one score against a yes/no truth, for every row of weights at once (ties count a half)."""
+    order = np.argsort(score, kind="stable")
+    sorted_score = score[order]
+    starts = np.flatnonzero(np.r_[True, sorted_score[1:] != sorted_score[:-1]])
+    pos = np.add.reduceat(w[:, order] * positive[order], starts, axis=1)
+    neg = np.add.reduceat(w[:, order] * ~positive[order], starts, axis=1)
+    neg_below = np.cumsum(neg, axis=1) - neg
+    pairs = pos.sum(axis=1) * neg.sum(axis=1)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        auc = (pos * (neg_below + 0.5 * neg)).sum(axis=1) / pairs
+    return np.where(pairs > 0, auc, np.nan)
+
+
+def _weighted_multiclass_auc(ps: PredictionSet, w: np.ndarray) -> np.ndarray | None:
+    """ROC AUC for more than two classes, each class against the rest and averaged (as `_roc_auc` asks of
+    scikit-learn), for every row of weights at once. A resample is missing (NaN) where scikit-learn would refuse
+    it: a class with no test row or no other row, or a label the model does not know. None (score one resample
+    at a time) when the probabilities do not add up to 1 or the classes are not in order, which scikit-learn
+    refuses as a whole."""
+    classes = np.asarray(ps.classes)
+    if ps.proba.shape[1] != len(classes) or not np.array_equal(np.unique(classes), classes):
+        return None
+    if not np.allclose(1, ps.proba.sum(axis=1)):
+        return None
+    per_class = [_weighted_auc(ps.proba[:, k], ps.y_true == label, w) for k, label in enumerate(classes)]
+    auc = np.mean(per_class, axis=0)
+    unknown = ~np.isin(ps.y_true, classes)
+    if unknown.any():
+        auc[(w[:, unknown] > 0).any(axis=1)] = np.nan
+    return auc
 
 
 def chance_score(metric: Metric, y_true) -> float | None:

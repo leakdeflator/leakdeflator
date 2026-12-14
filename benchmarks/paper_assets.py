@@ -83,7 +83,7 @@ def _leakbench(results: Path) -> pd.DataFrame:
     runs = pd.read_csv(results / "leakbench_runs.csv")
     for column in runs.columns:
         if column.startswith("planted_"):
-            runs[column] = runs[column].fillna("")
+            runs[column] = runs[column].astype(object).fillna("")
     return runs[runs["variant"] == "clean"]           # the natural-leak experiment is reported separately
 
 
@@ -306,9 +306,9 @@ def table_new_leaks(results: Path) -> tuple[str, str]:
     for short, label in NEW_LEAK_LABELS.items():
         if f"planted_{short}" not in runs.columns:
             continue
-        level = runs[f"planted_{short}"].fillna("")
+        level = runs[f"planted_{short}"].astype(object).fillna("")
         found = runs[f"detected_{short}"].fillna(False).astype(bool)
-        caught = runs[f"caught_by_{short}"].fillna("") != ""
+        caught = runs[f"caught_by_{short}"].astype(object).fillna("") != ""
         planted = level.isin(["low", "high"])
 
         def share(mask, values):

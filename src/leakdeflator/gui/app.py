@@ -39,7 +39,7 @@ SPLIT_KINDS = {"column": "In a column of the data", "file": "In a separate file"
 # variables). A change to the first clears the findings and the answer; a change to the second, the answer only.
 AUDIT_ANSWERS = ("data_path", "split_mode", "split_column", "split_file", "predictions_path", "script_path", "target",
                  "group_col", "time_col", "id_col", "batch_col", "date_format", "seed", "review_mode", "reported_text",
-                 "reported_metric")
+                 "reported_metric", "task_choice")
 MEASURE_OPTIONS = ("metric", "model", "n_boot", "ci_method", "n_repeats")
 PAGE_TITLES = {
     "inputs": ("What should we check?", "Three short answers and LeakDeflator can start. Nothing leaves this "
@@ -121,6 +121,7 @@ class App(tk.Tk):
         self.id_col = tk.StringVar(value=ctl.NONE)
         self.batch_col = tk.StringVar(value=ctl.NONE)
         self.date_format = tk.StringVar(value="")
+        self.task_choice = tk.StringVar(value="auto")     # what the target is: guessed, a number or categories
         self.metric = tk.StringVar(value="auto")
         self.model = tk.StringVar(value="boosting")
         self.n_boot = tk.StringVar(value="2000")
@@ -133,6 +134,7 @@ class App(tk.Tk):
         self.fixes_head = tk.StringVar()          # "2 leaks to fix"
         self.fixes_names = tk.StringVar()         # the leaks by name
         self.fixes_text = tk.StringVar()          # what measuring will do with them
+        self.task_text = tk.StringVar()           # how the target is read (a number or categories)
         self.verdict_text = tk.StringVar()
         self.estimand_text = tk.StringVar()
         self.proxy_text = tk.StringVar()
@@ -456,6 +458,7 @@ class App(tk.Tk):
         for key in ("time", "id", "batch"):
             self.role_combos[key].configure(width=10)
         self.date_format_entry = ttk.Entry(body, textvariable=self.date_format, width=10)
+        self.task_combo = self._labelled_combo(body, self.task_choice, "task", ctl.TASK_CHOICES, width=10)
         self.metric_combo = self._labelled_combo(body, self.metric, "metric", ctl.METRIC_CHOICES, width=10)
         self.model_combo = self._labelled_combo(body, self.model, "model", ctl.MODEL_CHOICES, width=10)
         self.n_boot_box = ttk.Spinbox(body, from_=0, to=10000, increment=100, textvariable=self.n_boot, width=8)
@@ -467,7 +470,8 @@ class App(tk.Tk):
         fields = [("Time column", self.role_combos["time"]), ("Row ID column", self.role_combos["id"]),
                   ("Batch or site column (reported)", self.role_combos["batch"]),
                   ("Date format, e.g. %d/%m/%Y", self.date_format_entry),
-                  ("Metric", self.metric_combo), ("Reference model", self.model_combo),
+                  ("What the target is", self.task_combo), ("Metric", self.metric_combo),
+                  ("Reference model", self.model_combo),
                   ("Bootstrap samples (for the ranges)", self.n_boot_box), ("Interval method", self.ci_combo),
                   ("Repeats with other random splits", self.n_repeats_box), ("Random seed", self.seed_box)]
         captions = []
@@ -694,6 +698,10 @@ class App(tk.Tk):
         self._rule(rail.body, pady=12)
         self._text(rail.body, font="LDSmall", colour=theme.HINT, textvariable=self.fixes_text,
                    wraplength=px(RAIL - 48)).pack(anchor="w")
+        self._rule(rail.body, pady=12)
+        self._text(rail.body, "The target", "LDCaption", theme.HINT).pack(anchor="w")
+        self._text(rail.body, font="LDSmall", colour=theme.HINT, textvariable=self.task_text,
+                   wraplength=px(RAIL - 48)).pack(anchor="w", pady=(2, 0))
 
         PillButton(self.backs["findings"], "Back to set up", lambda: self.show_step("inputs")).pack(
             side="left", padx=(0, 14))
@@ -718,6 +726,7 @@ class App(tk.Tk):
         column = self.findings_scroll.body
         head, lead = self.page_titles["findings"]
         self.script_lines = ctl.script_lines(self.audit)
+        self.task_text.set(ctl.task_note(self.audit, self.task_choice.get()))
         title, line = ctl.findings_title(findings, in_script=len(self.script_lines))
         head.configure(text=title)
         lead.configure(text=line)
@@ -727,7 +736,7 @@ class App(tk.Tk):
         for name, leak in self.audit.flagged_columns().items():
             flagged.setdefault(leak, []).append(name)
         row = 0
-        for info in ctl.finding_cards(findings):
+        for info in ctl.finding_cards(findings, self.audit):
             card = self._finding_card(column, info, flagged.get(info.leak, []), stand_in)
             card.panel.grid(row=row, column=0, sticky="ew", pady=(0, 16))
             self.finding_cards[info.leak] = card
@@ -796,11 +805,18 @@ class App(tk.Tk):
         sentence = self._text(body, info.sentence, "LDBody", theme.HINT)
         sentence.grid(row=1, column=0, sticky="w", pady=(8, 0))
         self._wrap(sentence, body, margin)
+        warning = None
+        if info.warning:                         # a fix that takes away most of the test rows: read it first
+            box = Panel(body, fill=theme.CHECK_FILL, radius=10, padding=14)
+            box.grid(row=2, column=0, columnspan=2, sticky="ew", pady=(14, 0))
+            warning = self._text(box.body, info.warning, "LDSmall", theme.CHECK_TEXT)
+            warning.pack(anchor="w")
+            self._wrap(warning, box.body)
 
         boxes, call = [], None
         if columns:
             note = Panel(body, fill=theme.NOTE_FILL, radius=10, padding=16)
-            note.grid(row=2, column=0, columnspan=2, sticky="ew", pady=(14, 0))
+            note.grid(row=3, column=0, columnspan=2, sticky="ew", pady=(14, 0))
             self._text(note.body, "Your call", "LDStrong").pack(anchor="w")
             call = self._text(note.body, ctl.call_text(info.leak, len(columns), stand_in), "LDSmall", theme.HINT)
             call.pack(anchor="w", pady=(2, 10))
@@ -813,7 +829,7 @@ class App(tk.Tk):
                 box.grid(row=position // 3, column=position % 3, sticky="w", padx=(0, 24), pady=(0, 4))
                 self.proxy_vars[name] = var
                 boxes.append(box)
-        return SimpleNamespace(panel=panel, info=info, boxes=boxes, call=call)
+        return SimpleNamespace(panel=panel, info=info, boxes=boxes, call=call, warning=warning)
 
     def _lines_panel(self, parent, title: str, about: str, lines) -> Panel:
         """A panel of findings read from the script: a title, a tag and where it is, then what was seen."""
@@ -1254,7 +1270,7 @@ class App(tk.Tk):
             predictions_path=ctl.optional(self.predictions_path.get()),
             script_path=self.script_path.get().strip() or None,
             seed=seed, metric=self.metric.get(), model=self.model.get(), n_boot=n_boot, n_repeats=n_repeats,
-            ci_method=self.ci_method.get(),
+            ci_method=self.ci_method.get(), task=self.task_choice.get(),
             review=self.review_mode.get() == "review",
             reported_text=self.reported_text.get().strip() or None,
             reported_metric=ctl.optional(self.reported_metric.get()),

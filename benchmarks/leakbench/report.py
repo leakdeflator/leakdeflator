@@ -19,7 +19,8 @@ def _rate(values: pd.Series) -> str:
 def planted_leaks(runs: pd.DataFrame) -> pd.Series:
     """True for runs with at least one planted leak (a control is a harmless look-alike, not a leak)."""
     shorts = [s for s in [*LEAK_NAMES, *NEW_LEAK_NAMES] if f"planted_{s}" in runs.columns]
-    return pd.concat([~runs[f"planted_{s}"].fillna("").isin(["", "control"]) for s in shorts], axis=1).any(axis=1)
+    planted = [~runs[f"planted_{s}"].astype(object).fillna("").isin(["", "control"]) for s in shorts]
+    return pd.concat(planted, axis=1).any(axis=1)
 
 
 def every_leak_found(runs: pd.DataFrame) -> pd.Series:
@@ -32,10 +33,10 @@ def every_leak_found(runs: pd.DataFrame) -> pd.Series:
     for short in [*LEAK_NAMES, *NEW_LEAK_NAMES]:
         if f"planted_{short}" not in runs.columns:
             continue
-        planted = ~runs[f"planted_{short}"].fillna("").isin(["", "control"])
+        planted = ~runs[f"planted_{short}"].astype(object).fillna("").isin(["", "control"])
         flagged = runs[f"detected_{short}"].fillna(False).astype(bool)
         if f"caught_by_{short}" in runs.columns:
-            flagged = flagged | (runs[f"caught_by_{short}"].fillna("") != "")
+            flagged = flagged | (runs[f"caught_by_{short}"].astype(object).fillna("") != "")
         found &= ~planted | flagged
     return found
 
@@ -121,7 +122,7 @@ def new_leak_tables(runs: pd.DataFrame, sweep: pd.DataFrame | None) -> list[str]
     for short in shorts:
         level, found = runs[f"planted_{short}"], runs[f"detected_{short}"].astype(bool)
         planted = level.isin(["low", "high"])
-        elsewhere = planted & ~found & (runs[f"caught_by_{short}"].fillna("") != "")
+        elsewhere = planted & ~found & (runs[f"caught_by_{short}"].astype(object).fillna("") != "")
         lines.append(f"| {NEW_LEAK_NAMES[short]} | {rate(level == 'high', found)} | {rate(level == 'low', found)} | "
                      f"{elsewhere[planted].mean():.0%} | {runs[f'other_flags_{short}'].mean():.2f} |")
     by_dataset = runs.groupby("dataset", sort=False)[[f"other_flags_{s}" for s in shorts]].mean()
@@ -137,7 +138,7 @@ def new_leak_tables(runs: pd.DataFrame, sweep: pd.DataFrame | None) -> list[str]
               "| Check | Control flagged | Control | Score change |", "| --- | --- | --- | --- |"]
     for short in shorts:
         control = runs[f"planted_{short}"] == "control"
-        flagged = runs[f"caught_by_{short}"].fillna("") != ""
+        flagged = runs[f"caught_by_{short}"].astype(object).fillna("") != ""
         change = runs.loc[control, "true_inflation"].median() if control.any() else float("nan")
         lines.append(f"| {NEW_LEAK_NAMES[short]} | {rate(control, flagged)} | {CONTROLS[short]} | {change:+.3f} |")
 
@@ -197,7 +198,7 @@ def interaction_table(runs: pd.DataFrame) -> list[str]:
         true = (ln + lp - l0 - g["leaky"]).dropna()
         cols = [c for c in g.columns if c.startswith("interaction_") and "target_proxy" in c]
         estimated = g[cols].sum(axis=1, min_count=1).reindex(true.index)
-        flagged = (g["detected_natural"].fillna("") != "").mean()
+        flagged = (g["detected_natural"].astype(object).fillna("") != "").mean()
         lines.append(f"| {dataset} | {scenario} | {flagged:.0%} | {true.mean():+.3f} | {estimated.mean():+.3f} | "
                      f"{(estimated - true).abs().median():.3f} | {len(true)} |")
     lines.append("")
