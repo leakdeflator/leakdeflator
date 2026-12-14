@@ -26,7 +26,8 @@ from leakdeflator.core.errors import AuditCancelled, InputError
 from leakdeflator.core.evaluate import chance_score, detect_task, fit_predict, get_metric
 from leakdeflator.core.fingerprint import preprocessing_fingerprint
 from leakdeflator.core.game import GameResult, base_state, make_players, run_game, step
-from leakdeflator.core.sensitivity import StepEffect, effect_sentence, preprocessing_sensitivity, step_effect
+from leakdeflator.core.sensitivity import (StepEffect, effect_sentence, preprocessing_sensitivity, selection_effect,
+                                           step_effect)
 from leakdeflator.core.uncertainty import (
     bootstrap_game,
     paired_difference,
@@ -621,7 +622,10 @@ class Audit:
         return self.script_findings
 
     def measure_script_leaks(self, metric: str = "auto", model: str = "boosting", n_boot: int = 500) -> list:
-        """What the preprocessing leaks of the script (S1 to S3) did to the score. Call `read_script` first.
+        """What the leaks of the script that can be run both ways did to the score. Call `read_script` first.
+
+        For S11 (the test set used to choose) the script's own candidates are rebuilt and the pick is repeated
+        on halves of the test rows (`selection_effect`). For S1 to S3:
 
         Each step the script fitted too early is run both ways on the corrected split with the reference
         model: as the script did, and fitted on training rows only. The script itself is not run; the tool's
@@ -633,19 +637,25 @@ class Audit:
         for linked in self.script_findings:
             found = linked.finding
             key = (found.rule, found.step)
-            if found.step is None or found.level != "found" or key in self._effect_of:
+            picks = found.rule == "S11"         # choosing on the test rows: measured with the script's candidates
+            if (found.step is None and not picks) or found.level != "found" or key in self._effect_of:
                 continue
             if self.mode != "retrain":
                 effect = StepEffect(found.rule, found.step, None, False,
                                     reason="A predictions file was given, so there is no model the tool can "
-                                           "train again with the step fitted correctly.")
+                                           "train again.")
             else:
                 try:
                     state = self.corrected_state() if state is None else state
                     own = self.script_protocol
-                    effect = step_effect(state, self.task, m, found.rule, found.step, model=model, n_boot=n_boot,
-                                         own_step=own.step(found.step, found.line) if own else None,
-                                         own_model=own.model if own else None)
+                    if picks:
+                        effect = selection_effect(state, self.task, m, own.candidates if own else [],
+                                                  n_boot=min(n_boot, 50), own_split=own.split if own else None)
+                    else:
+                        effect = step_effect(state, self.task, m, found.rule, found.step, model=model, n_boot=n_boot,
+                                             own_step=own.step(found.step, found.line) if own else None,
+                                             own_model=own.model if own else None,
+                                             own_split=own.split if own else None)
                 except Exception as error:      # a number that cannot be computed must not stop the audit
                     effect = StepEffect(found.rule, found.step, None, False,
                                         reason=f"The measurement failed ({type(error).__name__}: {error}).")

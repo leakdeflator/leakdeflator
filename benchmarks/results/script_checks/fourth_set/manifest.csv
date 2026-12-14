@@ -1,0 +1,31 @@
+id,repo,path,blob,query
+f01,neoqy/DDA,GAN.ipynb,daedd70295b2f93809a2f2592540d0b6547dca5c,DataLoader torch.no_grad accuracy extension:ipynb
+f02,djh592/thu-iai-lab2,mlp.ipynb,a3f3b391107276da8bf889af445cdbeca562a922,DataLoader torch.no_grad accuracy extension:ipynb
+f03,pengming120/Named-Entity-Recognition,NER.ipynb,930d6a6a0b5a9f4af23504d6ee4bfc157c55a2d6,DataLoader torch.no_grad accuracy extension:ipynb
+f04,Tanjim-Islam/ResNet18-Pneumonia-MNIST,main.ipynb,1fd99c51bb61fc4ed681b8b933a4ff01b11b9e38,DataLoader torch.no_grad accuracy extension:ipynb
+f05,hurhu/recommendation-pytorch,AFM.ipynb,69691bb5530b1e4572de22e658f1f2c8b62b9c70,DataLoader torch.no_grad accuracy extension:ipynb
+f06,andrewcole33/telco_churn_analysis,KNN.ipynb,4a75c84c5f4fdfdd8b0dee6891589e6f8b3d7c7d,cross_val_score GridSearchCV extension:ipynb
+f07,MaxLopezSalgado/data_project_template,ML/ML.ipynb,8de626b478bd8cb1f21d66f202b33abd7f62559b,cross_val_score GridSearchCV extension:ipynb
+f08,nicolo63/MSA,NN.ipynb,6d1c49a1b2ea6f54690e74b8815c6613e0a12f75,cross_val_score GridSearchCV extension:ipynb
+f09,Amahseyn/ADHD_Detection,rfc.ipynb,659752978efa26440000ab03562ac4d7f1f3e06a,cross_val_score GridSearchCV extension:ipynb
+f10,jatinwarade/Sentiment-analysis-using-SVM,SVM.ipynb,ba8fb978d574916f90a8bb705ef45d7e41208985,cross_val_score GridSearchCV extension:ipynb
+f11,rajoy99/Cloud-Data-Center-Workload-forecast,RNN.ipynb,4b40f8725a8c51464f51ee6ad3bbee5216a3ebae,model.fit validation_data EarlyStopping extension:ipynb
+f12,TejasvDua/CV,Skin.ipynb,b8d8d91360fbd35bfd5e3d02fec673d55f234330,model.fit validation_data EarlyStopping extension:ipynb
+f13,shivprasad-git/image-forgery-detection,IFD.ipynb,346bd3116b8f1dfd3d39e515e68901f4d211c290,model.fit validation_data EarlyStopping extension:ipynb
+f14,eterna1ove1/federated-learning,CNN.ipynb,50c9c6100ba01bd7c2f7649153df92093e0670bc,model.fit validation_data EarlyStopping extension:ipynb
+f15,taehojo/deeplearning,ch18.ipynb,e8bc020fefd52d68cc29bdcd37192e29dfc52bc5,model.fit validation_data EarlyStopping extension:ipynb
+f16,skaush9/EEG-based-Emotion-Recognition-Models,SVM.ipynb,352821741b055a8b7c8f03b450f757eeb8a1f58b,train_test_split SMOTE extension:ipynb
+f17,MeJI3a/Fraud-Detection-in-Financial-Transactions-Advance-Project,Smote.ipynb,f52bc8af51e9c8485a5d8b810ab33cb26721ab67,train_test_split SMOTE extension:ipynb
+f18,nehaadahiya/health-insurance-fraud-detection,main.ipynb,d2a3592920f4be97899880316dd4f088fadcab97,train_test_split SMOTE extension:ipynb
+f19,AbdulrahmanAltamimi/Banking-Complaints-Classification,main.ipynb,71741b39b37071c4714f434bc3a23328ea55b564,train_test_split SMOTE extension:ipynb
+f20,yasasreelasya01/ML_Labs,smote.ipynb,874d7f92767e8694bb65d7666c60d911716cc699,train_test_split SMOTE extension:ipynb
+f21,raspuchin/Fall-2021-CMPE-255-Project-Group-1,nn-chi2.ipynb,0cbf4c150fdc4decc309fc5210234605d1a3a952,train_test_split SelectKBest extension:ipynb
+f22,0PeterAdel/Computational-Genomics,Task2/2.ipynb,3498d9a4486ceaa4f0a1945dc2bc1bd5ecf5b757,train_test_split SelectKBest extension:ipynb
+f23,yaseen1998/AI_Orange_Course,3_nm.ipynb,c673e4a466e566eb59304e786543d27a2ea7b3a4,train_test_split SelectKBest extension:ipynb
+f24,gorbe2002/env-carcinogenesis-ml,MLPmodel.ipynb,76a9c3e5f574a2337ee49638f02d3c44c0f6cd95,train_test_split SelectKBest extension:ipynb
+f25,cheer932041235/Python60DaysChallenge,day19.ipynb,95302af24577cec98ade398e07356aa9e78e3d8c,train_test_split SelectKBest extension:ipynb
+f26,SridharGovindu/Machine-Learning,ADB.ipynb,d6cd9f531fd0b67e504ebadcc45d57019c2eb3e8,train_test_split StandardScaler extension:ipynb
+f27,SashVqz/probabilityAlgorithmsML,KN.ipynb,f8a5d8ff637d93815ba867b8d69bbbfd8f4e5924,train_test_split StandardScaler extension:ipynb
+f28,mahshid1373/RNA-Seq,ML.ipynb,6b0f5e52779735c99d8d76573cc4cf9cff11fe2b,train_test_split StandardScaler extension:ipynb
+f29,MMdeCastro/Uncertainty_Quantification_XAI,UQ.ipynb,a7ffc56e486f1eea6e9ae6db908ccc0f4282391f,train_test_split StandardScaler extension:ipynb
+f30,model-citizens-1/travelers-umc,knn.ipynb,e9cdce9f1c915bc8109ccc8c8ad59bc630211f5d,train_test_split StandardScaler extension:ipynb

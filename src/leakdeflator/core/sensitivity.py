@@ -7,7 +7,7 @@ import pandas as pd
 from sklearn.base import clone, is_classifier, is_regressor
 from sklearn.decomposition import PCA
 from sklearn.feature_selection import SelectKBest, f_classif, f_regression
-from sklearn.model_selection import KFold, StratifiedKFold
+from sklearn.model_selection import KFold, StratifiedKFold, train_test_split
 from sklearn.pipeline import Pipeline
 
 from leakdeflator.core.evaluate import PredictionSet, build_pipeline, prepare_features
@@ -117,6 +117,8 @@ SELECT = {"SelectKBest", "SelectPercentile", "SelectFromModel", "SelectFpr", "Se
           "GenericUnivariateSelect", "VarianceThreshold", "RFE", "RFECV", "SequentialFeatureSelector"}
 REDUCE = {"PCA", "IncrementalPCA", "KernelPCA", "SparsePCA", "TruncatedSVD", "FastICA", "FactorAnalysis", "NMF"}
 ROWS_SPLIT, ROWS_FOLDS = "test rows", "cross-validation folds of the training rows"
+ROWS_DRAWN = "test rows, drawn again with repeats"
+PICK_DRAWS, PICK_DRAWS_INSIDE = 400, 40
 FOLDS = 5
 TREES_AND_SCALING = ("The tool's model is built from trees, which scaling does not change, so this number shows "
                      "the imputation only. A linear or distance-based model can react more: run the audit with "
@@ -163,6 +165,13 @@ def effect_sentence(effect: dict) -> str:
     def signed(value: float) -> str:
         return f"{round(value, 3) + 0.0:+.3f}"      # no "-0.000"
 
+    if effect["rule"] == "S11":
+        text = (f"Measured with {effect['stand_in']} ({effect['rows']}): {effect['metric']} {effect['leaky']:.3f} for "
+                f"the model picked on the test rows, about {effect['correct']:.3f} without the luck of the pick, a "
+                f"difference of {signed(effect['delta'])}")
+        if effect["delta_ci"] is not None:
+            text += f" (95% interval {signed(effect['delta_ci'][0])} to {signed(effect['delta_ci'][1])})"
+        return text + "." + (f" {effect['note']}" if effect.get("note") else "")
     who = f"your own model, {effect['model']}" if effect.get("model") else "the tool's own model"
     text = (f"Measured with {who} ({effect['stand_in']}, {effect['rows']}): {effect['metric']} "
             f"{effect['leaky']:.3f} with the step fitted too early, {effect['correct']:.3f} fitted correctly, "
@@ -185,9 +194,30 @@ def columns_for_own_step(X, prepare):
     return prepare(), False
 
 
+def script_order(state, split: dict | None):
+    """The training rows in the order the script's own split gives them (None: not known, or another split).
+
+    A model that draws at random from its training rows gives other results when the same rows come in
+    another order. When the script's `train_test_split` is written out and cuts the audited rows exactly as
+    the audited split does, its order is used; otherwise the rows stay in the order of the file.
+    """
+    if not split:
+        return None
+    settings = {key: value for key, value in split.items() if key != "stratify"}
+    labels = state.data[state.target].to_numpy() if split.get("stratify") else None
+    try:
+        train, test = train_test_split(np.arange(len(state.data)), stratify=labels, **settings)
+    except Exception:
+        return None
+    same = set(train.tolist()) == set(np.asarray(state.train_idx).tolist()) and \
+        set(test.tolist()) == set(np.asarray(state.test_idx).tolist())
+    return np.asarray(train) if same else None
+
+
 def usable_step(own, family: str | None, notes: list):
     """The user's own step as an object, when it was rebuilt and is a step this measurement can run."""
-    if own is None or family is None or "Imputer" in own.name:      # the tool's preparation already imputes
+    by_columns = bool(getattr(own, "columns", None)) or (own is not None and "olumn" in own.name)
+    if own is None or (family is None and not by_columns) or "Imputer" in own.name:      # the tool's preparation already imputes
         return None
     built = own.build()
     if built is None:
@@ -214,7 +244,7 @@ def usable_model(own, task, notes: list):
 
 
 def step_effect(state, task, metric, rule: str, step: str | None, model: str = "boosting",
-                n_boot: int = 500, own_step=None, own_model=None) -> StepEffect:
+                n_boot: int = 500, own_step=None, own_model=None, own_split: dict | None = None) -> StepEffect:
     """Run a step both ways and compare the scores.
 
     `own_step` and `own_model` are the user's own step and model, rebuilt from the script
@@ -229,7 +259,8 @@ def step_effect(state, task, metric, rule: str, step: str | None, model: str = "
         try:
             effect = _step_effect(state, task, metric, rule, step, model, n_boot,
                                   (own_step.text(), a_step) if a_step is not None else None,
-                                  (own_model.text(), a_model) if a_model is not None else None)
+                                  (own_model.text(), a_model) if a_model is not None else None,
+                                  script_order(state, own_split) if a_model is not None else None)
             break
         except Exception as error:       # the user's own part could not be run on these columns
             if a_step is None and a_model is None:
@@ -241,11 +272,13 @@ def step_effect(state, task, metric, rule: str, step: str | None, model: str = "
         notes.append(own_model.note)        # what of the script the rebuilt model leaves out (a search)
     if notes and effect.measured:
         effect = replace(effect, note=" ".join(filter(None, [effect.note, *notes])))
+    elif notes:
+        effect = replace(effect, reason=" ".join(filter(None, [effect.reason, *notes])))
     return effect
 
 
 def _step_effect(state, task, metric, rule: str, step: str | None, model: str, n_boot: int,
-                 own_step: tuple | None, own_model: tuple | None) -> StepEffect:
+                 own_step: tuple | None, own_model: tuple | None, order=None) -> StepEffect:
     """One measurement, with the tool's own step and model or with the user's (a text and an object each).
 
     S1 and S2: the step is fitted on all rows, as the script did, and on the training rows only. Both models
@@ -257,9 +290,10 @@ def _step_effect(state, task, metric, rule: str, step: str | None, model: str, n
     both sides, so the difference is the step alone.
     """
     family = "select" if rule == "S2" else family_of(step)
-    if family is None:
+    if family is None and own_step is None:
         return StepEffect(rule, step, None, False, reason=f"The tool has no step of its own to run in place of "
                                                           f"{step or 'this step'}, so its effect is not measured.")
+    family = family or "columns"
     X = prepare_features(state.data[state.feature_columns])
     y = state.data[state.target].to_numpy()
     seed = state.child_seed(STREAM_MODEL)
@@ -278,7 +312,7 @@ def _step_effect(state, task, metric, rule: str, step: str | None, model: str, n
                                                                 f"so the folds cannot be built.")
         parts = [(fit_rows[a], fit_rows[b]) for a, b in parts]
     else:
-        parts = [(state.train_idx, state.test_idx)]
+        parts = [(state.train_idx if order is None else order, state.test_idx)]      # the script's own row order
 
     if family == "impute_scale" and own_step is None:
         stand_in = "imputation and scaling"
@@ -296,7 +330,14 @@ def _step_effect(state, task, metric, rule: str, step: str | None, model: str, n
             return np.asarray(shared.transform(X))
 
         # the user's own step gets the columns as the script had them, when they need no preparation
-        Z, _ = columns_for_own_step(X, prepared) if own_step is not None else (prepared(), False)
+        if own_step is not None and hasattr(own_step[1], "transformers"):
+            Z = X.reset_index(drop=True)          # a ColumnTransformer picks its columns by name
+            asked = [name for _, _, names in own_step[1].transformers for name in names]
+            missing = [name for name in asked if name not in Z.columns]
+            if missing:
+                raise KeyError(f"the audited file has no column {missing[0]!r}")
+        else:
+            Z, _ = columns_for_own_step(X, prepared) if own_step is not None else (prepared(), False)
         width = Z.shape[1]
         if own_step is not None:
             stand_in = f"your {own_step[0]}"
@@ -316,12 +357,18 @@ def _step_effect(state, task, metric, rule: str, step: str | None, model: str, n
 
             def new_step():
                 return PCA(n_components=keep, random_state=seed)
-        early_step = new_step().fit(Z[all_rows], y[all_rows])
+        def rows(index):
+            return Z.iloc[index] if isinstance(Z, pd.DataFrame) else Z[index]
+
+        def dense(values):
+            return values.toarray() if hasattr(values, "toarray") else np.asarray(values)
+
+        early_step = new_step().fit(rows(all_rows), y[all_rows])
 
         def both_ways(train):
-            late_step = new_step().fit(Z[train], y[train])
-            return (lambda frame: early_step.transform(Z[frame.index]),
-                    lambda frame: late_step.transform(Z[frame.index]))
+            late_step = new_step().fit(rows(train), y[train])
+            return (lambda frame: dense(early_step.transform(rows(frame.index))),
+                    lambda frame: dense(late_step.transform(rows(frame.index))))
 
     X = X.reset_index(drop=True)
     predictions = {"leaky": [], "correct": []}
@@ -352,6 +399,97 @@ def _step_effect(state, task, metric, rule: str, step: str | None, model: str, n
                       delta=float(metric.gain(leaky_score, correct_score)), delta_ci=interval,
                       rows=ROWS_FOLDS if in_folds else ROWS_SPLIT, stand_in=stand_in, note=note,
                       model=own_model[0] if own_model is not None else "")
+
+
+def optimism_of_the_pick(sets: list, metric, rows, rng, draws: int) -> float:
+    """How much the winner's score owes to being picked on these rows (Efron's optimism bootstrap).
+
+    The rows are drawn again with repeats, many times. In each draw the best candidate is picked, as the
+    script picks on its test rows, and its score on the draw is held against its score on the rows as they
+    are. The mean difference is the optimism: zero when one candidate is clearly best, larger the more
+    candidates lie close together.
+    """
+    as_they_are = [metric(ps.subset(rows)) for ps in sets]
+    gains = []
+    for _ in range(draws):
+        again = rows[rng.integers(0, len(rows), len(rows))]
+        scores = np.array([metric(ps.subset(again)) for ps in sets], dtype=float)
+        if not np.isfinite(scores).any():
+            continue
+        best = int(np.nanargmax(scores) if metric.greater_is_better else np.nanargmin(scores))
+        gain = metric.gain(scores[best], as_they_are[best])
+        if np.isfinite(gain):
+            gains.append(gain)
+    return float(np.mean(gains)) if gains else float("nan")
+
+
+def selection_effect(state, task, metric, candidates, n_boot: int = 50, own_split: dict | None = None) -> StepEffect:
+    """S11: what picking the best of the script's own models on the test rows was worth.
+
+    Every candidate is rebuilt from the code (`leakdeflator.script.protocol`) and fitted on the training rows.
+    The best one on the test rows is what the script reports. How much of that score is the luck of the pick
+    is estimated by drawing the test rows again (`optimism_of_the_pick`). Nothing of the script is executed.
+    """
+    left_out, usable = [], []
+    for own in candidates or []:
+        built = own.build()
+        fits = built is not None and (is_regressor(built) if task == "regression" else is_classifier(built))
+        if fits and task != "regression" and metric.needs_proba and not hasattr(built, "predict_proba"):
+            fits = False
+        (usable if fits else left_out).append((own.text() if fits else own.name, built))
+    if len(usable) < 2:
+        return StepEffect("S11", None, "selection", False,
+                          reason="Fewer than two of the models the script chooses between could be rebuilt from "
+                                 "the code, so there is nothing to pick from.")
+    X = prepare_features(state.data[state.feature_columns])
+    y = state.data[state.target].to_numpy()
+    order = script_order(state, own_split)
+    train, test = state.train_idx if order is None else order, state.test_idx
+
+    def prepared():
+        shared = build_pipeline(X, task, kind="boosting", seed=state.child_seed(STREAM_MODEL)).named_steps["preprocess"]
+        shared.fit(X.iloc[train])           # fitted where no test row is seen
+        return np.asarray(shared.transform(X))
+
+    Z, _ = columns_for_own_step(X, prepared)
+    sets = []
+    for text, model in usable:
+        try:
+            fitted = clone(model).fit(Z[train], y[train])
+            if task == "regression":
+                sets.append(PredictionSet(rows=test, y_true=y[test], values=fitted.predict(Z[test])))
+            elif hasattr(fitted, "predict_proba"):
+                sets.append(PredictionSet(rows=test, y_true=y[test], proba=fitted.predict_proba(Z[test]), classes=fitted.classes_))
+            else:
+                sets.append(PredictionSet(rows=test, y_true=y[test], values=fitted.predict(Z[test])))
+        except Exception:       # a model that cannot be fitted on these columns
+            left_out.append((text.split("(")[0], None))
+    if len(sets) < 2:
+        return StepEffect("S11", None, "selection", False,
+                          reason="Fewer than two of the models the script chooses between could be fitted on the "
+                                 "audited columns, so there is nothing to pick from.")
+    rng = state.rng(STREAM_BOOTSTRAP + 211)
+    everything = np.arange(len(test))
+    scores = np.array([metric(ps) for ps in sets], dtype=float)
+    if not np.isfinite(scores).any():
+        return StepEffect("S11", None, "selection", False, reason="The score could not be computed on the test rows.")
+    leaky = float(np.nanmax(scores) if metric.greater_is_better else np.nanmin(scores))
+    delta = optimism_of_the_pick(sets, metric, everything, rng, PICK_DRAWS)
+    if not np.isfinite(delta):
+        return StepEffect("S11", None, "selection", False, reason="The score could not be computed on draws of the test rows.")
+    # how sure: the whole estimate again on other draws of the test rows
+    again = [optimism_of_the_pick(sets, metric, everything[rng.integers(0, len(test), len(test))], rng, PICK_DRAWS_INSIDE)
+             for _ in range(n_boot)]
+    again = [value for value in again if np.isfinite(value)]
+    interval = tuple(float(v) for v in np.percentile(again, [2.5, 97.5])) if again else None
+    correct = leaky - delta if metric.greater_is_better else leaky + delta
+    note = ""
+    if left_out:
+        note = ("Left out, because they could not be rebuilt or cannot give what the score needs: "
+                + ", ".join(sorted({name for name, _ in left_out})) + ".")
+    return StepEffect("S11", None, "selection", True, metric=metric.name, leaky=leaky, correct=float(correct),
+                      delta=delta, delta_ci=interval, rows=ROWS_DRAWN,
+                      stand_in=f"the script's own {len(sets)} candidates", note=note)
 
 
 def folds_of(y, task, seed):

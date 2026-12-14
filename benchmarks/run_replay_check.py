@@ -22,6 +22,7 @@ import pandas as pd
 from sklearn.model_selection import train_test_split
 
 HEAD = """import pandas as pd
+from sklearn.compose import ColumnTransformer
 from sklearn.decomposition import PCA
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.feature_selection import SelectKBest, f_classif
@@ -32,6 +33,7 @@ from sklearn.naive_bayes import GaussianNB
 from sklearn.neighbors import KNeighborsClassifier
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import MinMaxScaler, StandardScaler
+from sklearn.tree import DecisionTreeClassifier
 
 data = pd.read_csv("data.csv")
 X = data.drop(columns=["y"])
@@ -60,7 +62,49 @@ PAIRS = {       # name -> (rule, step, model)
     "select_pca_naive_bayes": ("S2", "SelectKBest(f_classif, k=20)", "make_pipeline(PCA(n_components=5), GaussianNB())"),
     "select_searched_logistic": ("S2", "SelectKBest(f_classif, k=10)",
                                  'GridSearchCV(LogisticRegression(max_iter=1000), {"C": [0.001, 1.0]}, cv=3)'),
+    # WP14: a ColumnTransformer with its columns written out, rebuilt and run on those columns
+    "columns_neighbours": ("S1", 'ColumnTransformer([("scale", StandardScaler(), ["f0", "f1", "f2"])], remainder="passthrough")',
+                           "KNeighborsClassifier(n_neighbors=15)"),
 }
+
+
+# WP14: the test rows used to choose. The leaky script keeps the best test score of its candidates; the
+# repaired one chooses on a validation part cut from the training rows and scores the chosen model once.
+PICK_LEAKY = HEAD + """X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.25, random_state=0)
+best = 0
+for value in {values}:
+    model = {model}.fit(X_train, y_train)
+    score = roc_auc_score(y_test, model.predict_proba(X_test)[:, 1])
+    if score > best:
+        best = score
+print(best)
+"""
+PICK_REPAIRED = HEAD + """X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.25, random_state=0)
+X_fit, X_val, y_fit, y_val = train_test_split(X_train, y_train, test_size=0.25, random_state=0)
+best, chosen = 0, None
+for value in {values}:
+    model = {model}.fit(X_fit, y_fit)
+    score = roc_auc_score(y_val, model.predict_proba(X_val)[:, 1])
+    if score > best:
+        best, chosen = score, value
+value = chosen
+model = {model}.fit(X_train, y_train)
+print(roc_auc_score(y_test, model.predict_proba(X_test)[:, 1]))
+"""
+PICKS = {       # name -> (the values tried, the model with `value` as its setting)
+    "pick_neighbours": ("[1, 3, 5, 9, 15, 25, 41, 65]", "KNeighborsClassifier(n_neighbors=value)"),
+    "pick_tree_depth": ("[1, 2, 3, 4, 6, 8, 12, 16]", "DecisionTreeClassifier(max_depth=value, random_state=0)"),
+    "pick_regularisation": ("[0.0001, 0.001, 0.01, 0.1, 1.0, 10.0]", "LogisticRegression(C=value, max_iter=1000)"),
+}
+
+
+def scripts_of(name: str) -> tuple[str, str, str]:
+    """The rule a pair is about, its leaky script and its repaired one."""
+    if name in PICKS:
+        values, model = PICKS[name]
+        return "S11", PICK_LEAKY.format(values=values, model=model), PICK_REPAIRED.format(values=values, model=model)
+    rule, step, model = PAIRS[name]
+    return rule, LEAKY.format(step=step, model=model), REPAIRED.format(step=step, model=model)
 
 
 def made_up(seed: int, rows: int = 300, noise: int = 200) -> pd.DataFrame:
@@ -104,15 +148,15 @@ def replay(folder: Path, data: pd.DataFrame, rule: str) -> dict:
 
 def run(seeds: int, pairs=None) -> pd.DataFrame:
     rows = []
-    for name, (rule, step, model) in PAIRS.items():
+    for name in [*PAIRS, *PICKS]:
         if pairs and name not in pairs:
             continue
+        rule, leaky, repaired = scripts_of(name)
         for seed in range(seeds):
             with tempfile.TemporaryDirectory() as tmp:
                 folder = Path(tmp)
                 data = made_up(seed)
                 data.to_csv(folder / "data.csv", index=False)
-                leaky, repaired = LEAKY.format(step=step, model=model), REPAIRED.format(step=step, model=model)
                 (folder / "leaky.py").write_text(leaky, encoding="utf-8")
                 real_leaky, real_repaired = run_script(leaky, folder), run_script(repaired, folder)
                 with warnings.catch_warnings():
@@ -124,19 +168,30 @@ def run(seeds: int, pairs=None) -> pd.DataFrame:
 
 
 def summarise(runs: pd.DataFrame) -> str:
-    lines = ["| Pair | Runs | Real effect | Replayed, rebuilt | off by | Replayed, stand-in | off by |",
-             "| --- | --- | --- | --- | --- | --- | --- |"]
-    for name, part in runs.groupby("pair", sort=False):
-        lines.append(f"| {name} | {len(part)} | {part['real_delta'].mean():+.3f} | {part['rebuilt_delta'].mean():+.3f} | "
-                     f"{(part['rebuilt_delta'] - part['real_delta']).abs().mean():.3f} | "
-                     f"{part['stand_in_delta'].mean():+.3f} | {(part['stand_in_delta'] - part['real_delta']).abs().mean():.3f} |")
-    lines.append(f"| all | {len(runs)} | {runs['real_delta'].mean():+.3f} | {runs['rebuilt_delta'].mean():+.3f} | "
-                 f"{(runs['rebuilt_delta'] - runs['real_delta']).abs().mean():.3f} | {runs['stand_in_delta'].mean():+.3f} | "
-                 f"{(runs['stand_in_delta'] - runs['real_delta']).abs().mean():.3f} |")
-    inside = ((runs["rebuilt_low"] <= runs["real_delta"]) & (runs["real_delta"] <= runs["rebuilt_high"])).mean()
-    lines += ["", '"off by" is the mean absolute difference between the replayed and the real effect, run by run.',
-              f"The leak was named in {int(runs['named'].sum())} of {len(runs)} runs. The real effect lies inside the "
-              f"replayed 95% interval (rebuilt) in {inside:.0%} of the runs."]
+    steps, picks = runs[runs["rule"] != "S11"], runs[runs["rule"] == "S11"]
+    lines = []
+    if len(steps):
+        lines += ["| Pair | Runs | Real effect | Replayed, rebuilt | off by | Replayed, stand-in | off by |",
+                  "| --- | --- | --- | --- | --- | --- | --- |"]
+        for name, part in [*steps.groupby("pair", sort=False), ("all", steps)]:
+            lines.append(f"| {name} | {len(part)} | {part['real_delta'].mean():+.3f} | {part['rebuilt_delta'].mean():+.3f} | "
+                         f"{(part['rebuilt_delta'] - part['real_delta']).abs().mean():.3f} | "
+                         f"{part['stand_in_delta'].mean():+.3f} | {(part['stand_in_delta'] - part['real_delta']).abs().mean():.3f} |")
+        inside = ((steps["rebuilt_low"] <= steps["real_delta"]) & (steps["real_delta"] <= steps["rebuilt_high"])).mean()
+        lines += ["", '"off by" is the mean absolute difference between the replayed and the real effect, run by run.',
+                  f"The real effect lies inside the replayed 95% interval (rebuilt) in {inside:.0%} of the runs.", ""]
+    if len(picks):
+        lines += ["Choosing on the test rows. The real effect is the best test score of the candidates minus the test "
+                  "score of the candidate chosen on a validation part. In one run it is mostly chance, so the means "
+                  "over the seeds are what can be compared. The replay picks on halves of the test rows.", "",
+                  "| Pair | Runs | Real effect, mean | Replayed, mean | Difference of the means | off by, run by run |",
+                  "| --- | --- | --- | --- | --- | --- |"]
+        for name, part in [*picks.groupby("pair", sort=False), ("all picks", picks)]:
+            real, replayed = part["real_delta"].mean(), part["rebuilt_delta"].mean()
+            lines.append(f"| {name} | {len(part)} | {real:+.3f} | {replayed:+.3f} | {replayed - real:+.3f} | "
+                         f"{(part['rebuilt_delta'] - part['real_delta']).abs().mean():.3f} |")
+        lines.append("")
+    lines.append(f"The leak was named in {int(runs['named'].sum())} of {len(runs)} runs.")
     return "\n".join(lines) + "\n"
 
 

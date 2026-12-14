@@ -130,3 +130,31 @@ def test_the_same_pipeline_gives_the_same_number_as_its_parts_by_hand():
     built = protocol.model.build()
     by_hand = Pipeline([("standardscaler", StandardScaler()), ("logisticregression", LogisticRegression(max_iter=500))])
     assert str(built.get_params(deep=False)["steps"]) == str(by_hand.get_params(deep=False)["steps"])
+
+
+# ---- the script's own split, for the order of the training rows
+
+def test_the_split_of_the_script_is_read_when_it_is_written_out():
+    protocol = protocol_of_text(HEAD.replace("train_test_split(X, y, random_state=0)", "train_test_split(X, y, test_size=0.25, random_state=7)")
+                                + f"model = {PIPE}\n" + SCORE)
+    assert protocol.split == {"test_size": 0.25, "random_state": 7, "stratify": False}
+
+
+def test_a_split_with_a_setting_that_is_not_written_out_is_not_read():
+    text = HEAD.replace("train_test_split(X, y, random_state=0)", "train_test_split(X, y, random_state=seed)")
+    assert protocol_of_text("seed = 3\n" + text + f"model = {PIPE}\n" + SCORE).split is None
+
+
+def test_training_rows_are_put_in_the_order_the_script_had_them():
+    from sklearn.model_selection import train_test_split
+
+    from leakdeflator.core.sensitivity import script_order
+
+    rng = np.random.default_rng(0)
+    frame = pd.DataFrame(rng.normal(size=(120, 3)), columns=list("abc")).assign(y=rng.integers(0, 2, 120))
+    train, test = train_test_split(np.arange(120), test_size=0.25, random_state=7)
+    state = AuditState(frame, "y", np.sort(train), np.sort(test))
+    split = {"test_size": 0.25, "random_state": 7, "stratify": False}
+    assert list(script_order(state, split)) == list(train)
+    assert script_order(state, {**split, "random_state": 8}) is None          # another split: the audited order stays
+    assert script_order(state, None) is None
