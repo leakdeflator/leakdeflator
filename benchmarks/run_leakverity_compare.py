@@ -36,15 +36,17 @@ import json, sys
 sys.path.insert(0, sys.argv[4])
 from leakverity.pipeline import Options, audit
 
-result = audit("script.py", open(sys.argv[1], "rb").read(), "data.csv", open(sys.argv[2], "rb").read(),
-               Options(target="y", n_seeds=3, run_survival=False, timeout=300))
+import os
+result = audit("script.py", open(sys.argv[1], "rb").read(), os.path.basename(sys.argv[2]), open(sys.argv[2], "rb").read(),
+               Options(target=sys.argv[5] or None, n_seeds=3, run_survival=False, timeout=int(sys.argv[6])))
 replay = result.get("replay") or {}
 inflation = replay.get("inflation") or {}
 json.dump({"reported": (result.get("protocol") or {}).get("reported"),
            "corrected": (replay.get("corrected") or {}).get("mean"),
            "inflation": inflation.get("mean"), "inflation_by_split": inflation.get("values"),
            "fixes": sorted({str(f.get("fix")) for f in result.get("findings", []) if f.get("fix")}),
-           "verdict": (result.get("verdict") or {}).get("verdict"), "fidelity_ok": replay.get("fidelity_ok")},
+           "verdict": (result.get("verdict") or {}).get("verdict"), "fidelity_ok": replay.get("fidelity_ok"),
+           "reason": (result.get("protocol") or {}).get("reason") or (result.get("verdict") or {}).get("reason")},
           open(sys.argv[3], "w"))
 '''
 
@@ -61,30 +63,39 @@ def read_result(path: Path) -> dict:
         raw = None
     if not isinstance(raw, dict):
         return {"ran": False, "reported": float("nan"), "same_split": float("nan"), "headline": float("nan"),
-                "fixes": "", "verdict": ""}
+                "fixes": "", "verdict": "", "reason": ""}
     by_split = raw.get("inflation_by_split")
     first = number(by_split[0]) if isinstance(by_split, list) and by_split else float("nan")
     fixes = raw.get("fixes") if isinstance(raw.get("fixes"), list) else []
     return {"ran": True, "reported": number(raw.get("reported")), "same_split": first, "headline": number(raw.get("inflation")),
-            "fixes": " ".join(str(f)[:30] for f in fixes[:8]), "verdict": str(raw.get("verdict") or "")[:40]}
+            "fixes": " ".join(str(f)[:30] for f in fixes[:8]), "verdict": str(raw.get("verdict") or "")[:40],
+            "reason": " ".join(str(raw.get("reason") or "").split())[:160]}
 
 
-def audit_in_sandbox(script: str, data_csv: str, leakverity: Path, python: str, seconds: int = 300) -> dict:
+def audit_in_sandbox(script: str, data_csv, leakverity: Path, python: str, seconds: int = 300,
+                     data_name: str = "data.csv", target: str = "y") -> dict:
+    """One LeakVerity audit. `data_csv` is the data file's text or bytes, saved under `data_name`, the name the
+    script reads it by. `seconds` limits each of LeakVerity's own runs of the script; the audit as a whole gets
+    ten times that."""
     with tempfile.TemporaryDirectory(prefix="lvcompare_") as tmp:
         folder = Path(tmp)
         os.chmod(folder, 0o755)
         (folder / "script.py").write_text(script, encoding="utf-8")
-        (folder / "data.csv").write_text(data_csv, encoding="utf-8")
+        data_path = folder / Path(data_name).name
+        if isinstance(data_csv, bytes):
+            data_path.write_bytes(data_csv)
+        else:
+            data_path.write_text(data_csv, encoding="utf-8")
         (folder / "driver.py").write_text(DRIVER, encoding="utf-8")
         for path in [folder, *folder.iterdir()]:
             os.chown(path, NOBODY, NOBODY)
         command = ["unshare", "--net", "setpriv", f"--reuid={NOBODY}", f"--regid={NOBODY}", "--clear-groups",
                    "env", "-i", "PATH=/usr/bin:/bin", f"HOME={folder}", f"TMPDIR={folder}", "MPLBACKEND=Agg", "OMP_NUM_THREADS=2",
-                   python, "-I", str(folder / "driver.py"), str(folder / "script.py"), str(folder / "data.csv"),
-                   str(folder / "out.json"), str(leakverity)]
+                   python, "-I", str(folder / "driver.py"), str(folder / "script.py"), str(data_path),
+                   str(folder / "out.json"), str(leakverity), target, str(seconds)]
         process = subprocess.Popen(command, cwd=folder, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
         try:
-            process.wait(timeout=seconds)
+            process.wait(timeout=seconds * 10)
         except subprocess.TimeoutExpired:
             os.killpg(process.pid, signal.SIGKILL)
             process.wait()

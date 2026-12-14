@@ -12,9 +12,10 @@ import run_leakverity_compare as compare  # noqa: E402
 def test_the_numbers_of_an_audit_are_read(tmp_path):
     (tmp_path / "out.json").write_text(json.dumps({
         "reported": 0.83, "corrected": 0.62, "inflation": 0.21, "inflation_by_split": [0.25, 0.2, 0.18],
-        "fixes": ["preprocessing"], "verdict": "Overstated", "fidelity_ok": True}), encoding="utf-8")
+        "fixes": ["preprocessing"], "verdict": "Overstated", "fidelity_ok": True, "reason": "a\nb"}), encoding="utf-8")
     assert compare.read_result(tmp_path / "out.json") == {
-        "ran": True, "reported": 0.83, "same_split": 0.25, "headline": 0.21, "fixes": "preprocessing", "verdict": "Overstated"}
+        "ran": True, "reported": 0.83, "same_split": 0.25, "headline": 0.21, "fixes": "preprocessing", "verdict": "Overstated",
+        "reason": "a b"}
 
 
 def test_anything_else_in_the_file_is_not_taken(tmp_path):
