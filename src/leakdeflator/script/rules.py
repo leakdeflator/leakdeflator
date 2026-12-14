@@ -3,7 +3,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from .flow import ALL, HELD_OUT, ID_WORDS, TEST, TRAIN, VAL, Event, Flow, Learned, looks_like
+from .flow import (ALL, HELD_OUT, ID_WORDS, NAMES_ONLY, ROUND_BY_ROUND, TEST, TRAIN, VAL, Event, Flow, Learned,
+                   looks_like)
 
 LEAKS = {
     "S1": "preprocessing_before_split",
@@ -41,8 +42,6 @@ TITLES = {
     "S15": "An ID column kept as a feature",
     "S16": "Rows copied or augmented before the split",
 }
-# steps that learn only which categories exist: fitting them on all rows rarely moves a score
-NAMES_ONLY = {"LabelEncoder", "OrdinalEncoder", "OneHotEncoder", "LabelBinarizer", "MultiLabelBinarizer"}
 NAMES_ONLY_NOTE = (" It learns only the names of the categories, so the score is rarely affected; a category "
                    "that occurs only in the test rows is the exception.")
 MEASURED = ("S1", "S2", "S3")     # the leaks an audit can run both ways (core/sensitivity.py)
@@ -121,7 +120,7 @@ def apply(flow: Flow) -> list[ScriptFinding]:
         if learned in seen:
             return
         seen.add(learned)
-        names_only = learned.kind == "preprocess" and learned.name in NAMES_ONLY
+        names_only = learned.kind == "preprocess" and (learned.name in NAMES_ONLY or learned.names_only)
         report(rule, learned.line, f"{describe(learned)}, {after}." + (NAMES_ONLY_NOTE if names_only else ""),
                "possible" if names_only else "found", step=learned.name if rule in MEASURED else None)
 
@@ -218,6 +217,10 @@ def apply(flow: Flow) -> list[ScriptFinding]:
               and id(event.estimator) not in held_out_scores | cross_validated):
             report("S9", event.line, f"The only score of this model (line {event.line}) is computed on the rows it "
                                      f"was trained on.")
+        elif (fitted.role in HELD_OUT and event.value.role == fitted.role and fitted.cut == event.value.cut
+              and not fitted.fold and not event.value.fold and not fitted.guessed):
+            report("S9", line, f"The model is trained on {ROWS[fitted.role]} (line {line}) and scored on them on "
+                               f"line {event.line}.")
 
     no_test_set(flow, held_out, report)
     chosen_on_test(flow, held_out, report)
@@ -248,9 +251,21 @@ def chosen_on_test(flow: Flow, held_out: list[Event], report) -> None:
     fits_in_loops = {loop for e in flow.events if e.kind == "fit" for loop in e.loops}
     on_test = [e for e in held_out if e.value.role == TEST]
     for event in on_test:
-        if event.loops and (event.detail.get("varies") or fits_in_loops & set(event.loops)):
+        around = [e for e in flow.events if e.kind == "fit" and set(e.loops) & set(event.loops)]
+        if around and all(e.detail.get("method") in ROUND_BY_ROUND for e in around):
+            # one model trained round by round, and the test rows scored after each round
+            steered = any(e.kind == "steer" and set(e.loops) & set(event.loops) for e in flow.events)
+            report("S11", event.line, "The test rows are scored after every round of training. When the best round "
+                                      "is kept, or training stops or slows down on that score, they help to choose.",
+                   "found" if steered else "possible")
+        elif event.loops and (event.detail.get("varies") or fits_in_loops & set(event.loops)):
             report("S11", event.line, "The test rows are scored inside a loop over candidates, so they help to "
                                       "choose. The score reported afterwards is no longer an honest test.")
+    for event in flow.events:
+        kept = event.kind == "steer" and event.value.kind == "score" and event.value.role == TEST and not event.value.fold
+        if kept and not any(e.line == event.line for e in on_test):
+            report("S11", event.line, "A score of the test rows is compared in every round of a loop, so the round, "
+                                      "model or setting that does best on the test rows is the one kept.")
     for event in flow.events:
         if event.kind == "fit" and any(v.data() and v.role == TEST for v in event.detail.get("eval_set", [])):
             report("S11", event.line, "The test rows are given to the model as eval_set, so they decide when "
