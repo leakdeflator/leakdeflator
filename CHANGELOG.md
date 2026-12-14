@@ -3,6 +3,21 @@
 ## [Unreleased]
 
 ### Added
+- The script check reads PyTorch. A dataset or loader has a part (from `train=True`, a folder called `train`
+  or `test`, `random_split`, the tables it is made from, or its name). `model(batch)` is a prediction,
+  `loss.backward()` is one round of training, and a comparison of predictions with the labels is a score.
+  The test loader scored after every epoch is "test set used to choose" at the possible level, and found
+  when the code lets that score decide: the best epoch kept (`if test_acc > best_acc`), `max(best, test_acc)`,
+  `scheduler.step(test_loss)`. A helper from another file that is given the model and the test loader counts
+  as measuring on the test rows. Loops over a loader go through rows, not through candidates.
+- Keras: folders and generators (`flow_from_directory`, `image_dataset_from_directory`), the old
+  `fit_generator` and `evaluate_generator`, and training with `train_on_batch`.
+- More tables are followed: `np.c_[...]` and `np.r_[...]`, an empty `pd.DataFrame()` filled column by column,
+  one group taken with `get_group`, arrays taken out of an `np.load` file by a key such as `"x_test"`, and the
+  old `DataFrame.append`.
+- A model trained on the test rows and scored on them is reported (S9).
+- `benchmarks/label_review.py`: for every notebook of the 99 where the script check says "found" and the label
+  says no leak, the lines the finding rests on, and a blind sheet for a second reader.
 - Real notebooks both ways (`benchmarks/run_real_notebooks.py`): the 19 notebooks of `LeakageRepairPackage`
   run as written and as repaired, in a sandbox without a network, with every score they compute recorded. 8
   run on today's libraries. In the 7 that share a score with an accepted repair the leak was worth 0.008
@@ -64,6 +79,11 @@
   of 5; 3 notebooks left out because they are among the 99).
 
 ### Changed
+- A `ColumnTransformer` or pipeline that holds only encoders is "possible" when fitted before the split, like
+  a bare `OneHotEncoder`. Before, the wrapper made it "found".
+- `X.loc[:, columns]` takes every row and is no longer read as a part of the table. Rows filtered with a
+  statistic (`df[(z < 3).all(axis=1)]`) are no longer called a feature selection. The head and tail of a table
+  that is called a training set are two parts.
 - The architecture diagram (`docs/images/architecture.svg`, and the F1 file built from it) shows all ten
   checks, the optional script input and the script check beside the reviewer mode and the preprocessing check.
 - The user guide describes the three newest leaks, the script check ("found" and "possible") and the limits

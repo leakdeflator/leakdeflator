@@ -101,6 +101,7 @@ wait for Mahdi. Next: Report Draft 2 goes to Dr. Kadry; Mahdi tests the package 
 | #44 | WP13, task A | Mohammad: helpers are read through every return; scores written by hand; `fit_sample` |
 | #45 | WP13, task B | Mohammad: whole pipelines rebuilt for the replay; a search gives its model; the outside set's last run |
 | #46 | WP13, task C | Mohammad: the 19 notebooks of `LeakageRepairPackage` run as written and as repaired, in a sandbox |
+| #47 | WP14, tasks 1 to 3 | Mohammad: the third set's misses, the false alarms and the label review, PyTorch and Keras training loops |
 
 ---
 
@@ -315,6 +316,20 @@ run (E2), so table T5 keeps the final run's reader until both authors decide (G1
   (both about zero).
 - [ ] **Could follow:** the same runs with the library versions the Dockerfiles pin (needs Docker), which
   would bring back up to eight more notebooks.
+- [x] **WP14, tasks 1 to 3** (#47, 14 December 2026; plan: *WP14 plan v1*). Not yet seen by Mahdi.
+  - The third set's misses were read now that the set is open: `np.c_[...]` lost the table, an empty frame
+    filled column by column lost what it learned. Development result on the third set: overlap 4 of 5 (3),
+    preprocessing 13 of 13 at found or possible (12), 10 of 13 at found.
+  - The five preprocessing false alarms on the 99 were read. Two were ours and are fixed (an encoder inside a
+    `ColumnTransformer` is "possible" like a bare encoder; `X.loc[:, columns]` is not a part of the table). In
+    the other three the code shows the step before the split and the label says none.
+  - PyTorch is read: datasets, loaders, `model(batch)`, `loss.backward()`, scores written by hand. Keras
+    folders, generators and `train_on_batch`.
+  - Development result on the 99, found level: preprocessing 18 of 20 with 3 false alarms (17, 5), overlap 6
+    of 8 with none (6, 1), multi-test 11 of 32 with 3 (10, 2); multi-test at found or possible 25 of 32 (22).
+  - **Every found-level false alarm left on the 99 (six notebooks) is a disagreement with the label that a
+    second reader has to settle**: `results/script_checks/label_review/` has the lines and a blind sheet.
+    Until the sheet is filled, the counts above stand against the labels as they are.
 - [?] **Ticket 8. Code leaks as players of the Shapley game** — to decide by both authors (version 0.2). It
   changes a fixed decision (script findings take no share of the inflation). Evaluated in WP12: it moves no
   benchmark, and needs the replay within 0.01 on every pair first.

@@ -29,6 +29,15 @@ WINDOWS = {"shift", "rolling", "expanding", "diff", "ewm", "pct_change", "cumsum
 READERS = {"read_csv", "read_excel", "read_parquet", "read_table", "read_json", "read_feather", "read_pickle",
            "read_sql", "read_hdf", "read_stata", "read_sas", "load", "loadtxt", "genfromtxt"}
 JOINERS = {"concat", "concatenate", "vstack", "hstack", "column_stack", "append", "merge", "row_stack"}
+# steps that learn only which categories exist: fitting them on all rows rarely moves a score
+NAMES_ONLY = {"LabelEncoder", "OrdinalEncoder", "OneHotEncoder", "LabelBinarizer", "MultiLabelBinarizer"}
+DEEP_LIBRARIES = ("torch", "torchvision", "torchtext", "torchaudio")
+TENSOR_MAKERS = ("tensor", "Tensor", "FloatTensor", "LongTensor", "DoubleTensor", "IntTensor", "from_numpy", "as_tensor")
+TORCH_LOSSES = ("cross_entropy", "nll_loss", "mse_loss", "l1_loss", "smooth_l1_loss", "huber_loss", "kl_div",
+                "binary_cross_entropy", "binary_cross_entropy_with_logits")
+STAYS_ITSELF = ("to", "cuda", "cpu", "double", "float", "half", "train", "eval", "requires_grad_")    # model.to(device)
+ROUND_BY_ROUND = ("backward", "train_on_batch")      # one step of training: the model goes on from where it was
+ROW_TESTS = ("all", "any", "isin", "isna", "isnull", "notna", "notnull", "between", "duplicated")   # one answer per row
 PREDICTS = {"predict", "predict_proba", "decision_function", "predict_log_proba", "predict_classes"}
 CROSS_VALIDATION = {"cross_val_score", "cross_validate", "cross_val_predict", "learning_curve", "validation_curve",
                     "permutation_test_score"}
@@ -62,6 +71,7 @@ class Learned:
     line: int
     name: str
     fold: bool = False   # computed from the training rows of one fold
+    names_only: bool = False    # a ColumnTransformer or pipeline whose steps are all encoders
 
 
 @dataclass(eq=False)
@@ -118,6 +128,8 @@ class Value:
     guessed: bool = False     # its role comes from the order of the code alone, not from a name or a use
     loaded: bool = False      # just read from a file whose path does not say which part it holds
     against: Value | None = None    # a prediction with the true values taken away from it: those true values
+    batches: bool = False     # a dataset or loader of a deep-learning library: a loop over it gives batches of rows
+    archive: bool = False     # np.load, pickle.load, loadmat: one file of several arrays, each taken out by its key
 
     def data(self) -> bool:
         return self.kind == "data"
@@ -158,7 +170,9 @@ SHAPERS = ("fillna", "dropna", "drop", "astype", "reset_index", "set_index", "so
 # a text tokenizer of Keras learns its vocabulary like a vectorizer does, under other method names
 OTHER_NAMES = {"fit_on_texts": "fit", "fit_on_sequences": "fit", "texts_to_sequences": "transform",
                "texts_to_matrix": "transform", "sequences_to_matrix": "transform",
-               "fit_sample": "fit_resample"}        # the name imbalanced-learn used before 0.4
+               "fit_sample": "fit_resample",        # the name imbalanced-learn used before 0.4
+               "fit_generator": "fit", "evaluate_generator": "evaluate", "predict_generator": "predict",   # Keras 1 and 2
+               "test_on_batch": "evaluate"}
 SUMMED_UP = ("mean", "sum", "average", "median", "nanmean", "nansum")
 
 
@@ -254,6 +268,10 @@ def category_of(qualified: str) -> str:
     return "unknown"
 
 
+def transformer_like(estimator: Estimator) -> bool:
+    return estimator.category in ("transformer", "selector", "resampler", "target_encoder", "splitter", "pipeline", "search")
+
+
 def constant(node) -> object:
     return node.value if isinstance(node, ast.Constant) else None
 
@@ -286,6 +304,9 @@ class Flow:
         self.loops: list[int] = []
         self.depth = 0
         self.returns: list[list[Value]] = []     # per helper being followed: what its early returns gave back
+        self.dataset_classes: set[str] = set()   # classes of the script that extend a library's Dataset
+        self.module_classes: set[str] = set()    # classes of the script that extend nn.Module or keras.Model
+        self.batch_loops: set[int] = set()       # loops over a loader: they go through rows, not through candidates
         self.origins = 0
         self.target_columns = self.find_target_columns() | ({target} if target else set())
         self.chooses = self.finds_chooser()
@@ -433,7 +454,8 @@ class Flow:
         return self.events
 
     def event(self, kind: str, node, value: Value = Value(), estimator: Estimator | None = None, **detail) -> None:
-        self.events.append(Event(kind, node.lineno, value, estimator, tuple(self.loops), detail))
+        loops = tuple(loop for loop in self.loops if loop not in self.batch_loops)
+        self.events.append(Event(kind, node.lineno, value, estimator, loops, detail))
 
     # ---- statements
 
@@ -459,7 +481,12 @@ class Flow:
             self.functions[node.name] = node
         elif isinstance(node, ast.ClassDef):
             bases = [b.attr if isinstance(b, ast.Attribute) else getattr(b, "id", "") for b in node.bases]
-            if not any(base.endswith(LIBRARY_BASES) for base in bases):
+            known = [self.qualified(b) or "" for b in node.bases]
+            if any(".datasets." in q for q in known) or set(bases) & self.dataset_classes or any(b.endswith("Dataset") for b in bases):
+                self.dataset_classes.add(node.name)
+            elif set(bases) & self.module_classes or any(b.endswith(("Module", "Model")) for b in bases):
+                self.module_classes.add(node.name)
+            elif not any(base.endswith(LIBRARY_BASES) for base in bases):
                 self.classes[node.name] = node
         elif isinstance(node, ast.Assign):
             value = self.value(node.value)
@@ -561,6 +588,8 @@ class Flow:
 
     def loop(self, target, iterable, body, node) -> None:
         value = self.value(iterable)
+        if any(v.batches for v in self.flat([value])):
+            self.batch_loops.add(id(node))
         self.loops.append(id(node))
         self.loop_names.append({n.id for n in ast.walk(target) if isinstance(n, ast.Name)})
         self.bind_loop(target, value, node)
@@ -646,6 +675,9 @@ class Flow:
             kept, key = self.holder(target.value) or ({}, "")
             if kept.get(key, Value()).data():
                 table = kept[key]
+                if table.role == UNKNOWN and not table.origin and value.data():      # the empty frame's first column
+                    table = replace(table, role=value.role, origin=value.origin, subset=value.subset,
+                                    fold=value.fold, cut=value.cut)
                 derived = table.derived
                 column = constant(target.slice)
                 if isinstance(column, str):
@@ -780,8 +812,12 @@ class Flow:
         if isinstance(node, ast.Compare):
             sides = [self.value(node.left), *[self.value(c) for c in node.comparators]]
             if any(v.kind == "prediction" for v in sides) and any(v.data() for v in sides):
-                self.evaluation(node, sides, None)        # predictions held against the true values
+                score = self.evaluation(node, sides, None)        # predictions held against the true values
+                if score.kind == "score":
+                    return score
             self.compares = self.compares or self.test_scores(sides) > 1         # acc_a > acc_b
+            if self.loops and self.test_scores(sides):
+                self.event("steer", node, next(v for v in sides if v.kind == "score"))     # if test_acc > best_acc:
             return self.combine(sides)
         if isinstance(node, ast.IfExp):
             return self.combine([self.value(node.body), self.value(node.orelse), self.value(node.test)])
@@ -813,6 +849,9 @@ class Flow:
     def combine(self, values: list[Value]) -> Value:
         """The result of an operation between values: the table stays a table and takes in what the others learned."""
         learned = frozenset().union(*[v.learned for v in values])
+        score = next((v for v in values if v.kind == "score"), None)
+        if score is not None:
+            return score            # correct / total, acc * 100: still the score
         for kind in ("prediction", "data", "stat", "index"):
             for value in values:
                 if value.kind == kind:
@@ -851,6 +890,16 @@ class Flow:
         return Value()
 
     def subscript(self, node: ast.Subscript) -> Value:
+        stacked = self.qualified(node.value)
+        if stacked in ("numpy.c_", "numpy.r_"):       # np.c_[a, b] puts columns side by side, np.r_ rows on top
+            parts = self.flat([self.value(node.slice)])
+            tables = [v for v in parts if v.data()]
+            if not tables:
+                return self.pass_through(parts)
+            learned = frozenset().union(*[v.learned for v in parts])
+            mixed = stacked == "numpy.r_" and len({t.role for t in tables}) > 1
+            return replace(tables[0], learned=learned, column=None, role=ALL if mixed else tables[0].role,
+                           subset=tables[0].subset and not mixed)
         base = self.value(node.value)
         index_node = node.slice
         if base.kind == "tuple":
@@ -876,6 +925,10 @@ class Flow:
 
         result = replace(base, indexer=False, column=None)
         text = constant(index_node)
+        if isinstance(text, str) and base.archive:        # data["x_train"]: the key says which part the array holds
+            said = role_from_name(text)
+            return replace(result, archive=False, whole=False, role=said or base.role, subset=said is not None,
+                           cut=node.lineno if said else base.cut, target=False)
         if isinstance(text, str):
             result = replace(result, column=text, target=text in self.target_columns, whole=False)
         elif isinstance(index_node, ast.Tuple) and len(index_node.elts) > 1:
@@ -892,6 +945,8 @@ class Flow:
             return cut
         if isinstance(rows_node, ast.Slice) and isinstance(node.value, ast.Name) and node.value.id in self.pieces:
             return result           # a slice of one row or column is not a cut of the table
+        if isinstance(rows_node, ast.Slice) and rows_node.lower is None and rows_node.upper is None and rows_node.step is None:
+            return result           # X.loc[:, columns]: every row, so not a part of the table
         if isinstance(rows_node, ast.Slice) and base.role in (ALL, UNKNOWN):
             # X[:n] and X[n:]: a cut by position; the first part trains, the rest tests
             peek = (rows_node.lower is None and isinstance(constant(rows_node.upper), int)
@@ -907,6 +962,10 @@ class Flow:
             result = replace(result, subset=True, part=("mask", *(mask_key(rows_node) or (ast.dump(rows_node),))))
         elif not isinstance(index_node, (ast.Slice, ast.Tuple)) and not isinstance(text, str):
             result = replace(result, whole=False)       # a list of columns, or names this reader cannot see
+        row_mask = isinstance(rows_node, (ast.Compare, ast.BoolOp, ast.UnaryOp)) or (
+            isinstance(rows_node, ast.Call) and isinstance(rows_node.func, ast.Attribute) and rows_node.func.attr in ROW_TESTS)
+        if row_mask:
+            return replace(result, learned=result.learned | index.learned)      # rows kept or dropped, not columns
         # columns picked with something learned from the rows (a support mask, the best-correlated names)
         picked = frozenset(replace(l, kind="select") if l.kind == "stat" else l for l in index.learned)
         return replace(result, learned=result.learned | picked)
@@ -932,6 +991,9 @@ class Flow:
         if qualified is not None:
             return self.library_call(qualified, node)
         if isinstance(function, ast.Name):
+            held = self.env.get(function.id, Value())
+            if held.kind == "estimator" and held.estimator is not None and function.id not in self.functions:
+                return self.called(held.estimator, node)
             if function.id in self.functions:
                 return self.inline(self.functions[function.id], node)
             if function.id in self.classes:
@@ -940,7 +1002,12 @@ class Flow:
         if isinstance(function, ast.Attribute):
             base = self.value(function.value)
             if base.kind == "object":
+                field = self.objects[base.constant][1].get(function.attr, Value())
+                if field.kind == "estimator" and field.estimator is not None:       # self.model(batch)
+                    return self.called(field.estimator, node)
                 return self.call_method(base, function.attr, node)
+            if base.kind == "score":
+                return base             # acc.item(), correct.sum().float(): still the score
             if base.kind == "other" and function.attr in SHAPERS and isinstance(function.value, ast.Name):
                 base = self.table_after_all(function.value.id, base)
             args, keywords = self.arguments(node)
@@ -963,12 +1030,93 @@ class Flow:
         self.arguments(node)
         return Value()
 
+    def called(self, estimator: Estimator, node: ast.Call) -> Value:
+        """model(batch) predicts the rows of the batch; criterion(outputs, labels) holds them against the truth."""
+        args, keywords = self.arguments(node)
+        values = self.flat([*args, *keywords.values()])
+        if self.loops and self.test_scores(values):
+            self.event("steer", node, values[0], estimator)        # early_stopping(test_loss, model)
+        if estimator.name.endswith("Loss") or any(v.kind == "prediction" for v in values) and any(v.data() for v in values):
+            return self.loss_of(values)
+        given = next((v for v in values if v.kind in ("data", "prediction")), None)
+        if given is None or transformer_like(estimator):
+            return Value()
+        rows = given.of if given.kind == "prediction" and given.of is not None else given
+        return Value("prediction", rows.role, estimator=estimator, of=rows, fold=rows.fold, learned=given.learned)
+
+    @staticmethod
+    def loss_of(values: list[Value]) -> Value:
+        """The errors of a prediction: the prediction with the true values it is held against."""
+        prediction = next((v for v in values if v.kind == "prediction"), None)
+        truth = next((v for v in values if v.data()), None)
+        if prediction is None or truth is None:
+            return Value()
+        return replace(prediction, against=truth)
+
+    def dataset_of(self, node: ast.Call, args: list[Value], keywords: dict) -> Value:
+        """A dataset or loader: the table it is made from, or the part its arguments or its path name."""
+        values = self.flat([*args, *keywords.values()])
+        sampler = next((v for v in values if v.kind == "index" and v.role in (TRAIN, TEST, VAL)), None)
+        table = next((v for v in values if v.data()), None)
+        if table is not None:
+            if sampler is not None:
+                table = replace(table, role=sampler.role, subset=True, cut=sampler.cut)
+            return replace(table, batches=True, column=None)
+        role = None
+        flag = keywords.get("train", Value()).constant
+        if isinstance(flag, bool):
+            role = TRAIN if flag else TEST
+        asked = keywords.get("split", keywords.get("subset", Value())).constant
+        if role is None and isinstance(asked, str):
+            role = ROLE_WORDS.get(asked.strip().lower()) or (TRAIN if asked.lower().startswith("train") else None)
+        if role is None:
+            for text in strings(node):
+                said = [ROLE_WORDS[w] for w in "".join(c if c.isalpha() else " " for c in text.lower()).split()
+                        if w in ROLE_WORDS]
+                if said:
+                    role = said[-1]
+        self.origins += 1
+        if role is None:
+            return Value("data", ALL, origin=self.origins, loaded=True, batches=True)      # its name may say the part
+        return Value("data", role, origin=self.origins, subset=True, cut=node.lineno, batches=True)
+
+    def torch_call(self, qualified: str, name: str, node: ast.Call) -> Value | None:
+        """What this reader knows of PyTorch: where the rows are, and what a loss is (None: nothing special)."""
+        if name in TENSOR_MAKERS or name == "Variable":
+            args, _ = self.arguments(node)
+            return self.pass_through(args)
+        if name == "random_split":
+            args, _ = self.arguments(node)
+            table = args[0] if args and args[0].data() else Value("data", ALL)
+            sizes = node.args[1] if len(node.args) > 1 else None
+            count = len(sizes.elts) if isinstance(sizes, (ast.List, ast.Tuple)) else 2
+            parts = {2: (TRAIN, TEST), 3: (TRAIN, VAL, TEST)}.get(count, (TRAIN, TEST))
+            self.event("split", node, table, how="random_split", parts=parts, shuffle=True, groups=False, stratify=False)
+            return Value("tuple", items=tuple(replace(table, role=part, split_out=True, subset=True, column=None,
+                                                      cut=node.lineno, batches=True) for part in parts))
+        if name in ("DataLoader", "TensorDataset", "Subset", "ConcatDataset") or ".datasets." in qualified or name.endswith("Dataset"):
+            args, keywords = self.arguments(node)
+            tables = [v for v in self.flat(args) if v.data()]
+            if name == "ConcatDataset" and len({t.role for t in tables}) > 1:
+                return replace(tables[0], role=ALL, subset=False, batches=True)
+            return self.dataset_of(node, args, keywords)
+        if name in TORCH_LOSSES and "functional" in qualified:
+            args, keywords = self.arguments(node)
+            return self.loss_of(self.flat([*args, *keywords.values()]))
+        return None
+
     def builtin(self, name: str, node: ast.Call) -> Value:
-        args, _ = self.arguments(node)
+        args, keywords = self.arguments(node)
         if name == "range":
             return Value("index", hand=True)
+        if name in self.dataset_classes:
+            return self.dataset_of(node, args, keywords)
+        if name in self.module_classes:
+            return Value("estimator", estimator=Estimator(name, "unknown", node.lineno))
         if name in ("max", "min", "sorted") and self.test_scores(args) > 1:
             self.compares = True
+        if name in ("max", "min") and self.loops and self.test_scores(args):
+            self.event("steer", node, args[0])         # best = max(best, test_accuracy) in every round
         if name in ("round", "float", "abs") and args and args[0].kind == "score":
             return args[0]
         if name == "sum" and args:
@@ -981,7 +1129,15 @@ class Flow:
             return args[0] if len(args) == 1 and name != "enumerate" else Value("tuple", items=tuple(args))
         if name and name[0].isupper():       # a class this reader does not know: perhaps a transformer or a model
             return Value("estimator", estimator=Estimator(name, "unknown", node.lineno))
-        return Value()
+        return self.measured_elsewhere(args, keywords) or Value()
+
+    def measured_elsewhere(self, args: list[Value], keywords: dict) -> Value | None:
+        """evaluate(model, test_loader), from a file this reader does not see: what comes back was measured there."""
+        given = self.flat([*args, *keywords.values()])
+        loader = next((v for v in given if v.data() and v.batches and v.role in HELD_OUT), None)
+        if loader is not None and any(v.kind == "estimator" for v in given):
+            return Value("score", loader.role, fold=loader.fold)
+        return None
 
     def inline(self, function: ast.FunctionDef, node: ast.Call) -> Value:
         """Follow a helper defined in the same file with the values it is called with."""
@@ -1052,7 +1208,9 @@ class Flow:
 
     def learned_by(self, estimator: Estimator, kind: str | None = None) -> Learned:
         fitted = estimator.fitted or Value()
-        return Learned(kind or estimator.learned_kind(), fitted.role, estimator.fit_line, estimator.name, fitted.fold)
+        inside = [step.final().name for step in estimator.steps]
+        return Learned(kind or estimator.learned_kind(), fitted.role, estimator.fit_line, estimator.name, fitted.fold,
+                       names_only=bool(inside) and all(name in NAMES_ONLY for name in inside))
 
     def new_estimator(self, qualified: str, node: ast.Call) -> Value:
         args, keywords = self.arguments(node)
@@ -1089,6 +1247,13 @@ class Flow:
             options["groups"] = options.get("groups", False) or "groups" in keywords
             self.event("cv", node, table, estimator, **options)
             return Value()
+        if name.endswith("_from_directory") and library in ("tensorflow", "keras"):
+            args, keywords = self.arguments(node)
+            return self.dataset_of(node, args, keywords)
+        if library in DEEP_LIBRARIES:
+            made = self.torch_call(qualified, name, node)
+            if made is not None:
+                return made
         builds = name in ("make_pipeline", "make_column_transformer", "make_union")
         if builds or (name[0].isupper() and library not in ("pandas", "numpy")):
             return self.new_estimator(qualified, node)
@@ -1107,7 +1272,9 @@ class Flow:
             asked = keywords.get("split", keywords.get("subset", Value())).constant      # load(..., split="train")
             if role == ALL and isinstance(asked, str):
                 role = ROLE_WORDS.get(asked.strip().lower(), ALL)
-            return Value("data", role, origin=self.origins, whole=name in READERS, loaded=role == ALL)
+            archive = role == ALL and (name in ("load", "loadmat") and library in ("numpy", "pickle", "joblib", "scipy")
+                                       or qualified == "h5py.File")
+            return Value("data", role, origin=self.origins, whole=name in READERS, loaded=role == ALL, archive=archive)
         if name in JOINERS:
             return self.join(args, keywords, node)
         if name in INDEX_MAKERS and library in ("numpy", "torch"):
@@ -1128,6 +1295,8 @@ class Flow:
             score = self.by_hand(node, args[0])
             if score is not None:
                 return score
+        if qualified == "pandas.DataFrame" and not args and not any(v.kind in ("data", "tuple") for v in keywords.values()):
+            return Value("data")        # an empty frame: it takes its rows from the first column put into it
         if qualified == "sklearn.utils.resample":
             table = self.pass_through(args)
             if keywords.get("replace", Value("constant", constant=True)).constant is not False and table.data():
@@ -1148,6 +1317,10 @@ class Flow:
             self.time_marks.append((node.lineno, "to_datetime"))
         if library == "numpy" and name in STATISTICS and args and args[0].kind in ("data", "stat"):
             return self.statistic(args[0], name, node, keywords, args[1:])
+        if library not in ("numpy", "pandas", "scipy", "sklearn", *DEEP_LIBRARIES):
+            score = self.measured_elsewhere(args, keywords)
+            if score is not None:
+                return score
         return self.pass_through(args, learn_from_all=library in ("numpy", "pandas", "scipy"))
 
     def cut_in_sections(self, table: Value, node: ast.Call) -> Value | None:
@@ -1235,6 +1408,18 @@ class Flow:
         table = args[0] if args else keywords.get("X", Value())
         this = Value("estimator", estimator=estimator)
         method = OTHER_NAMES.get(method, method)
+        if method in STAYS_ITSELF and estimator.category == "unknown":
+            return this
+        if method in ("flow_from_directory", "flow_from_dataframe", "flow"):
+            return self.dataset_of(node, args, keywords)        # ImageDataGenerator().flow_from_directory("data/train")
+        if method == "train_on_batch":
+            estimator.fitted, estimator.fit_line = table, node.lineno
+            self.event("fit", node, table, estimator, eval_set=[], validation_data=[], callbacks=False, method=method)
+            return Value()
+        if method == "forward" and estimator.category == "unknown":
+            return self.called(estimator, node)
+        if method == "step" and self.loops and self.test_scores(self.flat([*args, *keywords.values()])):
+            self.event("steer", node, args[0] if args else Value(), estimator)      # scheduler.step(test_loss)
         if estimator.category == "splitter":
             if method == "split":
                 return Value("folds", estimator=estimator, of=table if table.data() else Value())
@@ -1293,15 +1478,34 @@ class Flow:
             if method in STATISTICS or method in ("transform", "agg", "aggregate", "apply", "size", "rank", "cumcount"):
                 named = strings(node)[0] if method == "transform" and strings(node) else method
                 return self.statistic(base, named, node, {})
+            if method == "get_group":
+                return replace(base, kind="data", subset=True, keys=())
             return base
+        if base.data() and base.role == UNKNOWN and not base.origin and any(v.data() for v in self.flat(values)):
+            # an empty frame that columns are joined to: it is the table those columns come from
+            given = next(v for v in self.flat(values) if v.data())
+            return replace(given, column=None, learned=base.learned | frozenset().union(*[v.learned for v in self.flat(values)]))
         if method in SUMMED_UP:
             score = self.by_hand(node, base)
             if score is not None:
                 return score
+        if base.kind == "prediction" and base.against is not None and base.estimator is not None and base.of is not None:
+            rows, model = base.of, base.estimator
+            if method == "backward":
+                model.fitted, model.fit_line = rows, node.lineno
+                self.event("fit", node, rows, model, eval_set=[], validation_data=[], callbacks=False, method="backward")
+                return Value()
+            if method == "item" and rows.role in HELD_OUT:
+                return self.by_hand(node, base)
         if base.kind in ("stat", "index", "prediction"):
             return replace(base, learned=base.learned | frozenset().union(*[v.learned for v in values]))
         if method in STATISTICS:
             return self.statistic(base, method, node, keywords, args)
+        if method == "append" and base.data() and any(v.data() and v.role != base.role for v in self.flat(args)):
+            # train.append(test): rows of another part put under these, as pd.concat does
+            others = [v for v in self.flat(args) if v.data()]
+            return replace(base, role=ALL, subset=False, column=None,
+                           learned=base.learned | frozenset().union(*[v.learned for v in others]))
         if method in APPLIES and node.args:
             result = self.applied(node.args[0], base, keywords)
             if result is not None:
@@ -1343,6 +1547,8 @@ class Flow:
             name = node.args[0].value
             return replace(base, column=name, target=name in self.target_columns)
         if method in ("query", "head", "tail", "nlargest", "nsmallest", "dropna", "drop_duplicates"):
+            if method in ("head", "tail") and base.role == TRAIN and not base.fold:
+                return replace(base, subset=True, split_out=True)     # a training file cut again: the name says the part
             return replace(base, subset=True) if method in ("query", "head", "tail", "nlargest", "nsmallest") else base
         if method in TAKES_VALUES:
             learned = base.learned | frozenset().union(*[v.learned for v in self.flat(values)])
