@@ -23,7 +23,7 @@ from leakdeflator.core.detectors import (
     TemporalLeakageDetector,
 )
 from leakdeflator.core.errors import AuditCancelled, InputError
-from leakdeflator.core.evaluate import chance_score, detect_task, fit_predict, get_metric
+from leakdeflator.core.evaluate import chance_score, fit_predict, get_metric, resolve_task
 from leakdeflator.core.fingerprint import preprocessing_fingerprint
 from leakdeflator.core.game import GameResult, base_state, make_players, run_game, step
 from leakdeflator.core.sensitivity import (StepEffect, effect_sentence, preprocessing_sensitivity, selection_effect,
@@ -187,7 +187,7 @@ def check_consistency(review: ReviewInfo, reproduced, interval, estimand: str) -
 
 
 MIN_TEST_GROUPS = 10
-MIN_TEST_CLASS = 10      # test rows of the smaller class below this: the score is unreliable
+MIN_TEST_CLASS = 10      # test rows of the smallest class below this: the score is unreliable
 MIN_TEST_ROWS = 30       # test rows below this (no groups): the interval is unreliable
 
 
@@ -214,6 +214,41 @@ def emptied_warning(n_test: int, mode: str) -> str:
     return text + "."
 
 
+def unscored_reason(game, metric, task: str, state) -> dict | None:
+    """Why some combinations of fixes could not be scored, or None when every one was.
+
+    {"why": "no_rows"} when a combination keeps no test row, {"why": "missing_category", "categories": [...]}
+    when ROC AUC meets test rows that lack a category the model knows, else {"why": "too_few_rows"}. The
+    score with every leak (combination 0) is looked at first, since the page leads with it.
+    """
+    missing = [mask for mask in range(len(game.scores)) if np.isnan(game.scores[mask])]
+    if not missing:
+        return None
+    y = state.data[state.target].to_numpy()
+    for mask in missing:
+        rows = test_rows(game, mask)
+        if len(rows) == 0:
+            return {"why": "no_rows"}
+        preds, _ = game.configs[game.config_key(mask)]
+        if metric.name == "roc_auc" and task != "regression" and preds.classes is not None:
+            present = {str(value) for value in y[rows]}
+            lacking = [str(value) for value in preds.classes if str(value) not in present]
+            if lacking:
+                return {"why": "missing_category", "categories": lacking}
+    return {"why": "too_few_rows"}
+
+
+def unscored_warning(reason: dict) -> str:
+    """The warning for `unscored_reason`: what went wrong and what to try."""
+    if reason["why"] == "missing_category":
+        lacking = reason["categories"]
+        named = f"'{lacking[0]}'" if len(lacking) == 1 else f"'{lacking[0]}' and {len(lacking) - 1} more"
+        return (f"ROC AUC needs test rows of every category, and some combinations of fixes have none of {named}, "
+                f"so their scores are missing. If the target is a number, such as a grade or a count, score it as "
+                f"a number; otherwise choose accuracy or balanced accuracy, which do not need every category.")
+    return "Some combinations of fixes left too few test rows to score; their values are missing."
+
+
 def small_test_warnings(state, task: str, rows: np.ndarray, grouped: bool) -> list[str]:
     """Warnings when the corrected test set is too small for a reliable score or interval."""
     warnings = []
@@ -222,7 +257,8 @@ def small_test_warnings(state, task: str, rows: np.ndarray, grouped: bool) -> li
         classes = np.unique(target.astype(str))
         counts = pd.Series(target.to_numpy()[rows].astype(str)).value_counts().reindex(classes, fill_value=0)
         if counts.min() < MIN_TEST_CLASS:
-            warnings.append(f"Only {counts.min()} test rows are in the smaller class ('{counts.idxmin()}') after "
+            which = "smaller" if len(classes) == 2 else "smallest"
+            warnings.append(f"Only {counts.min()} test rows are in the {which} class ('{counts.idxmin()}') after "
                             f"the fixes; with fewer than {MIN_TEST_CLASS}, the score and its interval are unreliable.")
     if not grouped and state.group_col is None and len(rows) < MIN_TEST_ROWS:
         warnings.append(f"Only {len(rows)} test rows are left after the fixes and there is no group column; "
@@ -252,6 +288,7 @@ class AuditResult:
     consistency: object = None
     script: dict | None = None      # what reading the user's script found, when one was given
     preprocessing: dict | None = None     # scaled columns fitted on all rows, when the file shows them
+    unscored: dict | None = None    # why some scores are missing (`unscored_reason`), or None
 
     @property
     def reported(self) -> float | None:
@@ -290,7 +327,9 @@ class AuditResult:
     def summary(self) -> str:
         """A few lines in plain language."""
         def num(value, signed=False):
-            return "n/a" if value is None or math.isnan(value) else f"{value:+.3f}" if signed else f"{value:.3f}"
+            if value is None or math.isnan(value):
+                return "not computed"
+            return f"{value:+.3f}" if signed else f"{value:.3f}"
 
         line = (f"{self.metric}: leaky {num(self.leaky)} -> corrected {num(self.corrected)}; "
                 f"inflation {num(self.inflation, True)}")
@@ -320,7 +359,7 @@ class AuditResult:
                          "The main corrected score re-applies oversampling to the training rows only.")
         if self.repeats is not None:
             mean, sd = self.repeats.summary()["inflation"]
-            lines.append(f"Across {len(self.repeats.seeds)} seeds: inflation {mean:+.3f} (sd {sd:.3f}).")
+            lines.append(f"Across {len(self.repeats.seeds)} seeds: inflation {num(mean, True)} (sd {num(sd)}).")
         if self.reproduced is not None:
             lines.append(f"Reproduced score from the predictions file: {self.reproduced:.3f}")
         for name, value in sorted(self.shapley.items(), key=lambda item: -abs(item[1])):
@@ -432,7 +471,7 @@ class Audit:
         self.state = state
         self.predictions = predictions
         audited = np.concatenate([state.train_idx, state.test_idx])
-        self.task = task or detect_task(state.data[state.target].iloc[audited])
+        self.task = resolve_task(state.data[state.target].iloc[audited], task)
         self.warnings = list(warnings)
         self.sources = dict(sources or {})
         self.detectors = {}
@@ -457,15 +496,15 @@ class Audit:
         """Load the data, the split and (optionally) a predictions file.
 
         `script` is the .py file or notebook that produced the result. It is read for leaks
-        that only the code shows; it is never run.
+        that only the code shows; it is never run. `task` is what the target is: None or
+        "auto" (guessed), "number" or "categories" (or "regression", "binary", "multiclass").
         """
         from leakdeflator.io.loaders import file_sha256, load_data, load_predictions
 
         loaded = load_data(data, split, target, group_col, time_col, id_col, seed)
         state = loaded.state
-        if task is None:
-            audited = np.concatenate([state.train_idx, state.test_idx])
-            task = detect_task(state.data[target].iloc[audited])
+        audited = np.concatenate([state.train_idx, state.test_idx])
+        task = resolve_task(state.data[target].iloc[audited], task)    # guessed, or as the user chose it
         preds = None
         if predictions is not None:
             preds = load_predictions(predictions, state, task, positive_label)
@@ -813,13 +852,15 @@ class Audit:
                 pooled = pool([boot, *repeats.boots], game.players)
 
         warnings = list(self.warnings)
+        unscored = None
         if len(test_rows(game)) == 0:
             # one plain warning instead of the small-test-set ones below, which all follow from it
             warnings.append(emptied_warning(len(self.state.test_idx), self.mode))
+            unscored = {"why": "no_rows"}
         else:
-            if np.isnan(game.scores).any():
-                warnings.append("Some combinations of fixes left too few test rows to score; their values are "
-                                "missing.")
+            unscored = unscored_reason(game, m, self.task, self.state)
+            if unscored is not None:
+                warnings.append(unscored_warning(unscored))
             if boot and boot.n_boot and boot.n_skipped / boot.n_boot > 0.01:
                 warnings.append("Over 1% of bootstrap samples could not be scored; the test set may be too small.")
             if boot is not None and units is not None:
@@ -860,7 +901,8 @@ class Audit:
         self.result = AuditResult(self.mode, self.task, m.name, reproduced, game, boot, baseline, repeats,
                                   dict(self.findings), warnings, chance, pooled, extra_scores,
                                   estimand=self.estimand, review=self.review_info, consistency=consistency,
-                                  script=self.script_report(), preprocessing=self.fingerprint_report())
+                                  script=self.script_report(), preprocessing=self.fingerprint_report(),
+                                  unscored=unscored)
         if progress is not None:
             progress(1.0, "Done")
         return self.result

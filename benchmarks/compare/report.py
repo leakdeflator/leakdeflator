@@ -79,7 +79,7 @@ def summarise(table: pd.DataFrame, env: dict) -> str:
         lines += ["", "False alarms on the clean data, by what was reported:", ""]
         for tool in present:
             rows = clean[clean["tool"] == tool]
-            counts = rows.loc[rows["reported"].fillna("") != "", "reported"].value_counts()
+            counts = rows.loc[rows["reported"].astype(object).fillna("") != "", "reported"].value_counts()
             lines.append(f"- {NAMES[tool]}: " + (", ".join(f"{k} ({v})" for k, v in counts.items()) or "none"))
 
     if len(code):
