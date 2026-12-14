@@ -20,7 +20,7 @@ from sklearn.tree import DecisionTreeClassifier, DecisionTreeRegressor
 from leakdeflator.core.errors import InputError
 from leakdeflator.core.evaluate import build_pipeline, detect_task, prepare_features, seconds_since_epoch
 from leakdeflator.core.findings import Finding
-from leakdeflator.core.state import STREAM_DETECT, STREAM_SPLIT, AuditState
+from leakdeflator.core.state import STREAM_DETECT, STREAM_SPLIT, AuditState, as_text
 
 
 class Detector:
@@ -271,7 +271,7 @@ class GroupLeakageDetector(Detector):
     def labels(self, state: AuditState) -> np.ndarray | None:
         """One group label per row, or None when there are no groups."""
         col = self._column(state)
-        return None if col is None else state.data[col].astype(str).to_numpy()
+        return None if col is None else as_text(state.data[col]).to_numpy()
 
     def leaking_rows(self, state: AuditState) -> np.ndarray:
         groups = self.labels(state)
@@ -376,7 +376,7 @@ class HiddenGroupDetector(GroupLeakageDetector):
         parts = [np.asarray(p) for p in parts if pd.Series(p).duplicated(keep=False).mean() >= 0.5]
         found = set()
         for name in state.feature_columns:
-            values = state.data[name].astype(str)
+            values = as_text(state.data[name])
             if values.nunique() < 2:
                 continue
             for part in parts:
@@ -450,7 +450,7 @@ class HiddenGroupDetector(GroupLeakageDetector):
         best = None
         keys = [[c] for c in candidates] + [[a, b] for i, a in enumerate(candidates) for b in candidates[i + 1:]]
         for key_cols in keys:
-            labels = state.data[key_cols].astype(str).agg("|".join, axis=1).to_numpy()[rows]
+            labels = as_text(state.data[key_cols]).agg("|".join, axis=1).to_numpy()[rows]
             n_groups = len(np.unique(labels))
             if n_groups < self.min_groups:
                 continue
@@ -475,7 +475,7 @@ class HiddenGroupDetector(GroupLeakageDetector):
         found = self.search(state)
         if found is None:
             return None
-        return state.data[found["columns"]].astype(str).agg("|".join, axis=1).to_numpy()
+        return as_text(state.data[found["columns"]]).agg("|".join, axis=1).to_numpy()
 
     def detect(self, state: AuditState) -> Finding:
         found = self.search(state)
@@ -695,7 +695,7 @@ def alone_check(state: AuditState, detector: Detector, max_rows: int = 20000) ->
     task = detector.task_of(y)
     seed = state.child_seed(STREAM_DETECT)
     leaf = max(1, min(20, len(rows) // 20))
-    groups = state.data[state.group_col].to_numpy()[rows] if state.group_col else None
+    groups = as_text(state.data[state.group_col]).to_numpy()[rows] if state.group_col else None
     if groups is not None and len(np.unique(groups)) < 2:
         groups = None
 
@@ -1573,7 +1573,7 @@ def batch_confounding(state: AuditState, batch_col: str) -> Finding:
     """
     rows = np.concatenate([state.train_idx, state.test_idx])
     split = np.array(["train"] * len(state.train_idx) + ["test"] * len(state.test_idx))
-    batches = state.data[batch_col].astype(str).to_numpy()[rows]
+    batches = as_text(state.data[batch_col]).to_numpy()[rows]
     table = pd.crosstab(split, batches)
     if table.shape[1] < 2:
         return Finding("batch_confounding", False, 0, 0.0, f"'{batch_col}' has a single value.",

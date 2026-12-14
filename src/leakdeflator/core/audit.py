@@ -28,6 +28,7 @@ from leakdeflator.core.fingerprint import preprocessing_fingerprint
 from leakdeflator.core.game import GameResult, base_state, make_players, run_game, step
 from leakdeflator.core.sensitivity import (StepEffect, effect_sentence, preprocessing_sensitivity, selection_effect,
                                            step_effect)
+from leakdeflator.core.state import as_text
 from leakdeflator.core.uncertainty import (
     bootstrap_game,
     paired_difference,
@@ -748,7 +749,7 @@ class Audit:
         if unit == "rows":
             return None, "rows"
         if self.state.group_col:
-            return self.state.data[self.state.group_col].astype(str).to_numpy(), self.state.group_col
+            return as_text(self.state.data[self.state.group_col]).to_numpy(), self.state.group_col
         hidden = self.findings.get("hidden_groups")
         if hidden is not None and hidden.detected:
             labels = self.detectors["hidden_groups"].labels(self.state)
