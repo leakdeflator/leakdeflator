@@ -21,6 +21,9 @@
   real effect.
 - `benchmarks/draw_fourth_set.py` and `results/script_checks/fourth_set/`: 30 fresh notebooks drawn by fixed
   rules, a labelling sheet, and the frozen reader's output, for a blind test.
+- `results/script_checks/fourth_set/labels.csv`: the fourth set's labels, drafted by Claude without opening the
+  frozen output and confirmed by Mahdi (14 December 2026), with the four rules for grey cases (R1 to R4) in the
+  set's `README.md`. A second, independent reader is to follow.
 - The script check reads PyTorch. A dataset or loader has a part (from `train=True`, a folder called `train`
   or `test`, `random_split`, the tables it is made from, or its name). `model(batch)` is a prediction,
   `loss.backward()` is one round of training, and a comparison of predictions with the labels is a score.
