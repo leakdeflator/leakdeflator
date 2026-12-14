@@ -3,6 +3,13 @@
 ## [Unreleased]
 
 ### Added
+- Multi-test (S11) follows Yang et al.'s definition at the found level: two different models scored or
+  predicted on the same test rows is found, compared or not. A wrapper around a model is that model; test rows from
+  two different files stay apart. Test rows watched as `validation_data` and then reported, and predictions on the
+  test rows in a loop that trains a new model each round, are found too. On the 99 notebooks (development) found
+  goes from 11 to 24 of 32, false alarms from 3 to 6 (Yang: 18 and 1). Notes in
+  `results/script_checks/wp15_notes.md`; the reader's output on the unlabelled fourth set is kept apart in
+  `fourth_set/candidate_wp15_output.csv`.
 - `benchmarks/run_leakverity_real.py`: LeakVerity and LeakDeflator on the seven real notebooks of
   `LeakageRepairPackage` that run today, against their real effect (`results/script_checks/leakverity_real/`).
   LeakVerity found the leak in four but gave a number for none (its repair failed in four, the other three are

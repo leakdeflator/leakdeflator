@@ -3,6 +3,7 @@
     python benchmarks/draw_fourth_set.py draw          # search, pick, write manifest.csv (needs `gh`)
     python benchmarks/draw_fourth_set.py fetch         # download the picked notebooks at their commit
     python benchmarks/draw_fourth_set.py run           # the frozen reader, once; writes frozen_output.csv
+    python benchmarks/draw_fourth_set.py run --output candidate_wp15_output.csv    # a later reader, kept apart
 
 Rules are in `results/script_checks/fourth_set/rules.md`. The notebooks are other people's files: they are
 read by the reader, never run, kept outside the repository, and only their addresses are committed.
@@ -85,6 +86,8 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("step", choices=["draw", "fetch", "run"])
     parser.add_argument("--files", default="/tmp/fourth_set", help="where the downloaded notebooks are kept")
+    parser.add_argument("--output", default="frozen_output.csv",
+                        help="file name for `run`; a later reader writes its own file, never over the frozen one")
     args = parser.parse_args(argv)
     OUT.mkdir(parents=True, exist_ok=True)
     files = Path(args.files)
@@ -125,9 +128,9 @@ def main(argv=None) -> int:
                 out[kind] = "found" if "found" in levels else "possible" if levels else "no"
             out["rules"] = " ".join(sorted({f"{f.rule}:{f.level}:{f.line}" for f in found or []}))
             rows.append(out)
-        write(rows, OUT / "frozen_output.csv")
-        digest = hashlib.sha256((OUT / "frozen_output.csv").read_bytes()).hexdigest()
-        print(f"frozen_output.csv sha256 {digest}")
+        write(rows, OUT / args.output)
+        digest = hashlib.sha256((OUT / args.output).read_bytes()).hexdigest()
+        print(f"{args.output} sha256 {digest}")
     return 0
 
 

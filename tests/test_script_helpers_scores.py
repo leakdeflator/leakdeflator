@@ -82,7 +82,7 @@ TWO_BY_HAND = ("a = Lasso().fit(X_train, y_train)\npred_a = a.predict(X_test)\n"
 
 
 def test_two_models_with_a_squared_error_written_by_hand():
-    assert found(SPLIT + TWO_BY_HAND + "print(mse_a)\nprint(mse_b)\n", "S11") == ["possible"]
+    assert found(SPLIT + TWO_BY_HAND + "print(mse_a)\nprint(mse_b)\n", "S11") == ["found"]      # Yang's definition since WP15
 
 
 def test_hand_written_errors_that_are_compared():

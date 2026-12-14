@@ -1,0 +1,31 @@
+id,read,preprocessing,overlap,multi,rules
+f01,True,no,no,no,
+f02,True,no,no,no,
+f03,True,no,no,no,
+f04,True,no,no,no,
+f05,True,found,no,no,S1:found:44 S1:possible:41
+f06,True,found,no,found,S11:found:100 S1:found:36
+f07,True,possible,no,no,S13:possible:86 S1:possible:64 S1:possible:67
+f08,True,no,no,found,S11:found:36 S14:found:32 S14:found:35 S14:found:38 S14:found:48 S14:found:65
+f09,True,found,found,no,S14:found:107 S14:found:76 S14:found:90 S1:found:32 S2:found:37 S4:found:49
+f10,True,no,no,no,
+f11,True,found,no,no,S1:found:46
+f12,True,no,no,found,S11:found:118
+f13,True,no,no,found,S11:found:172
+f14,True,no,no,no,S13:possible:66
+f15,True,no,no,found,S11:found:149 S11:found:41 S11:found:96
+f16,True,no,no,no,
+f17,True,no,no,no,S13:possible:59
+f18,True,no,no,no,
+f19,True,no,found,found,S11:found:103 S11:found:105 S4:found:64
+f20,True,no,no,no,
+f21,True,no,no,found,S11:found:54 S11:found:69 S11:found:83
+f22,True,found,no,no,S3:found:134 S3:found:138 S3:found:46
+f23,True,no,no,no,S14:found:55
+f24,True,no,no,found,S11:found:44 S11:found:45 S11:found:46
+f25,True,found,no,found,S11:found:147 S6:found:66
+f26,True,found,no,no,S3:found:166 S3:found:20 S3:found:93
+f27,True,found,no,no,S1:found:40 S1:found:43
+f28,True,found,no,no,S1:found:67
+f29,True,no,no,no,
+f30,True,no,found,found,S11:found:142 S16:found:101 S16:found:38

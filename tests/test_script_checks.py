@@ -523,8 +523,11 @@ print(model.evaluate(x_test, y_test))
 
 
 def test_test_rows_given_to_a_network_as_validation_data():
-    (watched,) = [f for f in check_text(NETWORK.format(callbacks=""), strict=True) if f.rule == "S11"]
+    unreported = NETWORK.format(callbacks="").replace("print(model.evaluate(x_test, y_test))", "model.save('m.h5')")
+    (watched,) = [f for f in check_text(unreported, strict=True) if f.rule == "S11"]
     assert watched.level == "possible" and "validation_data" in watched.message
+    (reported,) = [f for f in check_text(NETWORK.format(callbacks=""), strict=True) if f.rule == "S11"]
+    assert reported.level == "found" and "validation_data" in reported.message      # since WP15
     stopping = NETWORK.format(callbacks=", callbacks=[EarlyStopping(patience=2)]")
     (decides,) = [f for f in check_text(stopping, strict=True) if f.rule == "S11"]
     assert decides.level == "found" and decides.line == watched.line

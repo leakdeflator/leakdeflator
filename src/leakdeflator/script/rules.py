@@ -275,19 +275,71 @@ def chosen_on_test(flow: Flow, held_out: list[Event], report) -> None:
         if watched:
             # with early stopping or a checkpoint, or in a loop over settings, the code itself lets these rows decide
             decides = event.detail.get("callbacks") or event.loops
+            if not decides and reported_later(event, on_test + predictions(flow)):
+                continue                                # said below, as found
             report("S11", event.line, "The test rows are given to the model as validation_data, so they are "
                                       "scored after every round of training. With early stopping or a "
                                       "checkpoint on that score, they decide which model is kept.",
                    "found" if decides else "possible")
+    # the test rows used to evaluate more than one model (Yang et al.'s definition, which the labels of the 99
+    # notebooks follow): they are no longer an untouched test, whether or not the scores are then compared
     outside_loops = [e for e in on_test if not e.loops and e.estimator is not None]
-    if len({id(e.estimator.final()) for e in outside_loops}) > 1 and not any(e.loops for e in on_test):
+    by_rows: dict = {}
+    for event in outside_loops:
+        rows = event.value.origin if event.value.origin in flow.files else 0     # a re-split of the same rows overlaps
+        by_rows.setdefault(rows, {}).setdefault(candidate(event.estimator), event)
+    several = [list(models.values()) for models in by_rows.values() if len(models) > 1]
+    if several and not any(e.loops for e in on_test):
+        second = several[0][1]
         if flow.compares:       # max(acc_a, acc_b), acc_a > acc_b, a table of the test scores
-            report("S11", outside_loops[1].line, "More than one model is scored on the same test rows and the scores "
-                                                 "are held against each other. The test rows help to choose, so "
-                                                 "the best of these scores is too high.")
+            report("S11", second.line, "More than one model is scored on the same test rows and the scores are "
+                                       "held against each other. The test rows help to choose, so the best of "
+                                       "these scores is too high.")
         else:
-            report("S11", outside_loops[1].line, "More than one model is scored on the same test rows. If the best one "
-                                                 "is then picked, its test score is too high.", "possible")
+            report("S11", second.line, "More than one model is scored on the same test rows, so they are no "
+                                       "longer an untouched test: the model that looks best there looks better "
+                                       "than it is. Choose on a validation part and score the chosen model once.")
+    # the test rows watched every round of training, and then reported as the test score
+    for event in flow.events:
+        watched = event.kind == "fit" and [v for v in event.detail.get("validation_data", [])
+                                           if v.data() and v.role == TEST and not v.fold]
+        if not watched or event.detail.get("callbacks") or event.loops:
+            continue                                    # those are found above
+        later = reported_later(event, on_test) or reported_later(event, predictions(flow))
+        if later:
+            report("S11", later[0].line, f"The test rows were watched as validation_data during training (line "
+                                         f"{event.line}) and are then reported as the test score. Rows that "
+                                         f"guided the training are no longer an untouched test.")
+    # a new model in every round of a loop, tried on the test rows
+    fitted_in = {loop for e in flow.events if e.kind == "fit" and e.detail.get("method") not in ROUND_BY_ROUND
+                 for loop in e.loops}
+    for event in flow.events:
+        tried = (event.kind == "predict" and event.value.role == TEST and set(event.loops) & fitted_in
+                 and not any(set(e.loops) & set(event.loops) for e in on_test))      # a score there is said above
+        if tried:
+            report("S11", event.line, "The test rows are predicted inside a loop that trains a new model each round, "
+                                      "so they are used to try several candidates. Choose on a validation part "
+                                      "and use the test rows once.")
+
+
+def reported_later(fit: Event, uses: list[Event]) -> list[Event]:
+    """Scores or predictions of the test rows given as validation_data to `fit`, made later by the same model."""
+    rows = {v.origin for v in fit.detail.get("validation_data", []) if v.data() and v.role == TEST and not v.fold}
+    if fit.estimator is None:
+        return []
+    return [e for e in uses if e.line > fit.line and e.value.origin in rows
+            and e.estimator is not None and candidate(e.estimator) == candidate(fit.estimator)]
+
+
+def predictions(flow: Flow) -> list[Event]:
+    return [e for e in flow.events if e.kind == "predict" and e.value.role == TEST]
+
+
+def candidate(estimator) -> int:
+    """One model, whatever wraps it: a visualizer or a calibrator built around a model is that model."""
+    while estimator.category == "unknown" and estimator.inner is not None:
+        estimator = estimator.inner
+    return id(estimator.final())
 
 
 def random_splits(flow: Flow) -> list[Event]:
