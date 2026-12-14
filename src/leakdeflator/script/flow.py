@@ -310,6 +310,7 @@ class Flow:
         self.batch_loops: set[int] = set()       # loops over a loader: they go through rows, not through candidates
         self.loop_nodes: dict[int, ast.AST] = {}  # the loops by their number, for what they go through (protocol.py)
         self.origins = 0
+        self.files: set[int] = set()     # origins of tables read from a file
         self.target_columns = self.find_target_columns() | ({target} if target else set())
         self.chooses = self.finds_chooser()
         self.complements = self.find_complements()      # mask -> (the side that trains, was it a guess)
@@ -1278,6 +1279,8 @@ class Flow:
                 role = ROLE_WORDS.get(asked.strip().lower(), ALL)
             archive = role == ALL and (name in ("load", "loadmat") and library in ("numpy", "pickle", "joblib", "scipy")
                                        or qualified == "h5py.File")
+            if name in READERS:
+                self.files.add(self.origins)
             return Value("data", role, origin=self.origins, whole=name in READERS, loaded=role == ALL, archive=archive)
         if name in JOINERS:
             return self.join(args, keywords, node)
@@ -1454,6 +1457,8 @@ class Flow:
             estimator.transforms = True
             return replace(table, learned=table.learned | {self.learned_by(estimator)}, column=None)
         if method in PREDICTS:
+            if table.data() and table.role in HELD_OUT and not table.fold:
+                self.event("predict", node, table, estimator)        # Yang et al. count a prediction as a use
             return Value("prediction", table.role, estimator=estimator, of=table, fold=table.fold)
         if method in ("score", "evaluate"):
             return self.evaluation(node, [], estimator, rows=table)
