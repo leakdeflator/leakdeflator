@@ -87,6 +87,7 @@ class Estimator:
     transforms: bool = False    # its transform was used, so it acts as a transformer whatever its class
     qualified: str = ""         # where its class was imported from, as the script wrote it
     call: ast.Call | None = None    # the call that made it, for its settings (script/protocol.py)
+    loops: tuple = ()               # the loops it is made in: a new one in every round
 
     def learned_kind(self) -> str:
         return {"selector": "select", "resampler": "resample", "target_encoder": "target_encode"}.get(
@@ -307,6 +308,7 @@ class Flow:
         self.dataset_classes: set[str] = set()   # classes of the script that extend a library's Dataset
         self.module_classes: set[str] = set()    # classes of the script that extend nn.Module or keras.Model
         self.batch_loops: set[int] = set()       # loops over a loader: they go through rows, not through candidates
+        self.loop_nodes: dict[int, ast.AST] = {}  # the loops by their number, for what they go through (protocol.py)
         self.origins = 0
         self.target_columns = self.find_target_columns() | ({target} if target else set())
         self.chooses = self.finds_chooser()
@@ -590,6 +592,7 @@ class Flow:
         value = self.value(iterable)
         if any(v.batches for v in self.flat([value])):
             self.batch_loops.add(id(node))
+        self.loop_nodes[id(node)] = node
         self.loops.append(id(node))
         self.loop_names.append({n.id for n in ast.walk(target) if isinstance(n, ast.Name)})
         self.bind_loop(target, value, node)
@@ -1215,7 +1218,8 @@ class Flow:
     def new_estimator(self, qualified: str, node: ast.Call) -> Value:
         args, keywords = self.arguments(node)
         name = qualified.rsplit(".", 1)[-1]
-        estimator = Estimator(name, category_of(qualified), node.lineno, qualified=qualified, call=node)
+        estimator = Estimator(name, category_of(qualified), node.lineno, qualified=qualified, call=node,
+                              loops=tuple(self.loops))
         self.estimators.append(estimator)
         inside = [v.estimator for v in self.flat([*args, *keywords.values()]) if v.kind == "estimator" and v.estimator]
         if estimator.category in ("pipeline", "transformer"):

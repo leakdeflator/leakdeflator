@@ -56,8 +56,8 @@ Kadry. **Target:** a software paper in *SoftwareX*.
 ## Where we are
 
 The repository is `github.com/leakdeflator/leakdeflator` (moved on 10 December 2026, E1). `main` holds WP11
-(#35 to #41, 13 December 2026): the second version of the script check, by Mohammad; its decisions G1 to G5
-wait for Mahdi. Next: Report Draft 2 goes to Dr. Kadry; Mahdi tests the package on his PC (checklist in
+(#35 to #41, 13 December 2026): the second version of the script check, by Mohammad; Mahdi approved it and
+its decisions G1 to G5 on 13 December. WP12 to WP14 followed (#42 to #48). Next: Report Draft 2 goes to Dr. Kadry; Mahdi tests the package on his PC (checklist in
 *WP6c plan v2*). The release (E3) waits for the paper step.
 
 | Pull request | Work package | Content |
@@ -102,6 +102,7 @@ wait for Mahdi. Next: Report Draft 2 goes to Dr. Kadry; Mahdi tests the package 
 | #45 | WP13, task B | Mohammad: whole pipelines rebuilt for the replay; a search gives its model; the outside set's last run |
 | #46 | WP13, task C | Mohammad: the 19 notebooks of `LeakageRepairPackage` run as written and as repaired, in a sandbox |
 | #47 | WP14, tasks 1 to 3 | Mohammad: the third set's misses, the false alarms and the label review, PyTorch and Keras training loops |
+| #48 | WP14, tasks 4 to 7 | Mohammad: choosing on the test set measured, `ColumnTransformer`, the forest's row order, LeakVerity on the same scripts, the fourth set drawn |
 
 ---
 
@@ -189,7 +190,8 @@ desktop window. No separate note to him is needed.
   his comments may change what is needed, kept focused on those comments. WP10 does it in the recommended order:
   evidence and documents first, the tool's defaults unchanged (decisions W1–W4 of *WP10 plan v1*, as
   recommended).
-- [ ] **B10. The script check is reopened** (13 December 2026, Mohammad; Mahdi to confirm or reverse). B3 kept the
+- [x] **B10. The script check is reopened** (13 December 2026, Mohammad; approved by Mahdi on 13 December,
+  together with decisions G1 to G5 and WP12; WP13 and WP14 are not yet seen by him). B3 kept the
   script check as it was. Research on 13 December (*Script check: research and improvement plan*) found a
   public tool, LeakVerity (`github.com/Israt76/leakverity-ai`, first commit 20 November 2026), that runs a
   notebook, repairs its leaks and splits the score change with Shapley values, and showed where the reader
@@ -330,6 +332,15 @@ run (E2), so table T5 keeps the final run's reader until both authors decide (G1
   - **Every found-level false alarm left on the 99 (six notebooks) is a disagreement with the label that a
     second reader has to settle**: `results/script_checks/label_review/` has the lines and a blind sheet.
     Until the sheet is filled, the counts above stand against the labels as they are.
+- [x] **WP14, tasks 4 to 7** (#48, 14 December 2026). Not yet seen by Mahdi. Notes: `wp14_notes.md`.
+  - Choosing on the test set (S11) is measured with the script's own candidates (optimism bootstrap): +0.031
+    against a real +0.042 over 30 runs, on the low side.
+  - `ColumnTransformer` rebuilt; the training rows given in the script's order. Replay check: preprocessing
+    leaks off by 0.000 over 100 real runs, the leak named in 130 of 130.
+  - LeakVerity on the same scripts: exact on the script's own split (it runs the code), its headline off by
+    0.028, no number for grid searches and `ColumnTransformer`.
+- [ ] **The fourth set** (`results/script_checks/fourth_set/`): 30 fresh notebooks, the reader frozen and run
+  once. Waits for Mahdi's blind labels. The FSE 2026 request is drafted and waits to be sent.
 - [?] **Ticket 8. Code leaks as players of the Shapley game** — to decide by both authors (version 0.2). It
   changes a fixed decision (script findings take no share of the inflation). Evaluated in WP12: it moves no
   benchmark, and needs the replay within 0.01 on every pair first.

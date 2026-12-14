@@ -3,6 +3,20 @@
 ## [Unreleased]
 
 ### Added
+- What choosing on the test set was worth is measured (S11). The models the script scores on its test rows are
+  rebuilt from the code (several models, a list of models, or one model made in a loop over a written-out list
+  or `range` of a setting), fitted on the training rows, and the luck of picking the best on the test rows is
+  estimated by drawing those rows again (Efron's optimism bootstrap). In the replay check, against scripts run
+  for real, it gives +0.031 where the real effect is +0.042 (30 runs): on the low side.
+- A `ColumnTransformer` whose columns are written out as names is rebuilt and run on those columns. Columns
+  given by position are not rebuilt, because the audited file may order them differently.
+- When the script's `train_test_split` is written out and cuts the audited rows exactly as the audited split
+  does, the training rows are given to the replay in the script's order. A random forest is then replayed
+  exactly; before, it was right on average but off by 0.047 run by run.
+- `benchmarks/run_leakverity_compare.py`: LeakVerity and LeakDeflator on the same leaky scripts, against the
+  real effect.
+- `benchmarks/draw_fourth_set.py` and `results/script_checks/fourth_set/`: 30 fresh notebooks drawn by fixed
+  rules, a labelling sheet, and the frozen reader's output, for a blind test.
 - The script check reads PyTorch. A dataset or loader has a part (from `train=True`, a folder called `train`
   or `test`, `random_split`, the tables it is made from, or its name). `model(batch)` is a prediction,
   `loss.backward()` is one round of training, and a comparison of predictions with the labels is a score.
