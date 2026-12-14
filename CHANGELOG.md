@@ -3,6 +3,12 @@
 ## [Unreleased]
 
 ### Added
+- What the target is can be set: `task="number"` or `task="categories"` in Python, `--task` on the command line,
+  and *What the target is* under Advanced options in the window. The findings page says how the target was read
+  and where to change it.
+- A panel on the findings page whose fix takes away more than half of the test rows says so in an amber box
+  before anything is measured. A hidden-group fix keeps the rows and makes a new split by the guessed ID, so its
+  box asks to check that ID instead. Found with the Student data in Mahdi's PC test, 14 December 2026.
 - `benchmarks/run_leakverity_real.py`: LeakVerity and LeakDeflator on the seven real notebooks of
   `LeakageRepairPackage` that run today, against their real effect (`results/script_checks/leakverity_real/`).
   LeakVerity found the leak in four but gave a number for none (its repair failed in four, the other three are
@@ -97,6 +103,12 @@
   of 5; 3 notebooks left out because they are among the 99).
 
 ### Changed
+- A whole-number target with more than 10 values, most of them one apart (a grade from 0 to 20, a count), is now
+  read as a number, not as categories. With 10 values or fewer, or values far apart (class codes such as 10,
+  20, 30), it stays categories, as before. An audit of such a target now gets R² instead of ROC AUC; give
+  `task="categories"` to keep the old reading. The benchmarks give the task themselves, so no result changes.
+- `AuditResult.summary()` writes "not computed" for a missing number, where it wrote "n/a" (and "nan" in the
+  line on the seed repeats).
 - ROADMAP: one owner per task until the first release (E3 and E4 are Mahdi's; Ticket 8 kept for version 0.2);
   WP14 marked as seen by Mahdi.
 - CI runs the tests in parallel, one worker per core (`pytest -n auto --dist loadfile`, pytest-xdist), with
@@ -126,6 +138,12 @@
   T3 and the LeakBench figures come from the judged run (`results/detection`).
 
 ### Fixed
+- The Student data's grade (0 to 20) was read as 18 categories and scored with ROC AUC, which needs test rows of
+  every category, so no score could be computed. The answer page showed only dashes, "n/a" and "nan", and a
+  warning blamed too few test rows. A missing score now comes with its real reason and what to try, under the
+  title and in the warnings. Found in Mahdi's PC test, 14 December 2026.
+- A warning about a small class says "the smallest class" when there are more than two.
+- The benchmark tables fill empty columns without the pandas 3 warning that this will fail in pandas 4.
 - An audit stopped with "TypeError: sequence item 0: expected str instance, float found" when a text column had
   empty cells (Titanic's `Cabin`) under pandas 3, which keeps a missing value missing in `astype(str)`; a group
   column with empty cells failed under pandas 2 as well. Labels are now made by one helper (`as_text`), the same

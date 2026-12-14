@@ -77,6 +77,10 @@ it. The note goes away once you change an answer.
    script**. A time column, a row-ID column and the settings of the analysis are under **Advanced options**;
    leave them as they are unless you have a reason to change them. When the data has a column named `row_id`,
    it is chosen as the row-ID column by itself, so a split or predictions file is matched on it.
+   **What the target is** is one of them: LeakDeflator reads text and a few whole numbers (such as quality 3 to
+   8) as categories, and decimals or many whole numbers one apart (a grade from 0 to 20, a count) as a number.
+   If it guesses wrong, choose **A number** or **Categories** there. The findings page says how the target was
+   read.
 5. Click **Look for leaks**. A path typed or pasted into the data box is read when you leave the box, or at the
    latest when you click. The checks report their progress at the bottom, and **Cancel** stops them.
 
@@ -92,6 +96,10 @@ seen and how many test rows or features it concerns. Columns that only you can j
 are counted apart in the title, for example "We found 1 leak and 1 column to check": a strong, honest feature
 looks the same as a leak until you say which it is. The checks that found nothing are named in one line under the panels;
 **What each check said** opens their messages. Nothing has been measured at this point.
+
+When a fix would take away more than half of the test rows, its panel says so in an amber box, because the
+fixed score would then rest on few rows. For **hidden groups**, which keeps the rows and makes a new split by a
+guessed ID, the box asks you to check that the guessed columns really name one person or thing.
 
 Some leaks flag columns that only you can judge: a **target proxy** predicts the target almost on its own, a
 record number should say nothing about the target, and a column's empty cells can give the answer away.
@@ -159,6 +167,10 @@ What the corrected score describes depends on what you have:
 | How the leaks combine | the interaction of two leaks. A large value means they hide or strengthen each other, so fixing one alone tells you little. When it is large, a sentence above the bars says so. |
 | A bar to the left of a centre line | a fix that raised the score: that leak made the model look worse, not better |
 | Details (folded) | what the scores describe in the paper's terms (the estimand), the metric, how the intervals were made, and the no-skill score: what a model that learned nothing would score |
+
+When a score cannot be computed, the line under the title says why and what to try, instead of showing only
+dashes. For example, ROC AUC needs test rows of every category, so a grade from 0 to 20 read as 21 categories
+cannot be scored with it: read it as a number (**What the target is**), or choose accuracy as the metric.
 
 When a number rests on fewer than 10 independent units (for example 9 patients), its interval is less exact.
 That warning, and the one for a fixed model that does no better than one with no skill, sit in an amber box
@@ -306,6 +318,9 @@ run of December 2026.
 - **Oversampling:** the check needs numeric features, and cannot assess a table made only of 0/1 columns.
 - **Sampling bias,** a test set that does not represent the real population, is not a leak LeakDeflator can
   see.
+- **A column known only after the outcome** (such as the length of the call that ended in a sale) looks like
+  an honest strong feature in the data. The target-proxy check flags it only when it predicts
+  the target almost on its own; otherwise only you can tell, from when the column is recorded.
 
 A missed leak cannot be measured, so its inflation is missing from the result.
 

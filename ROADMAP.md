@@ -4,7 +4,7 @@ The shared task list of the LeakDeflator project: what is done, what is being wo
 in order. Both authors, and the AI assistants that help them, read this file first and keep it up to date.
 
 *Last updated: 14 December 2026: #52 merged (two crashes from Mahdi's PC test); one owner per task until the
-first release.*
+first release; M3 to M5 of the main bugs plan (what the target is, missing scores explained).*
 
 ---
 
@@ -57,8 +57,9 @@ Kadry. **Target:** a software paper in *SoftwareX*.
 
 The repository is `github.com/leakdeflator/leakdeflator` (moved on 10 December 2026, E1). `main` holds WP11
 (#35 to #41, 13 December 2026): the second version of the script check, by Mohammad; Mahdi approved it and
-its decisions G1 to G5 on 13 December. WP12 to WP14 followed (#42 to #48). Next: Report Draft 2 goes to Dr. Kadry; Mahdi tests the package on his PC (checklist in
-*WP6c plan v2*). The release (E3) waits for the paper step.
+its decisions G1 to G5 on 13 December. WP12 to WP14 followed (#42 to #48). Report Draft 2 went to Dr. Kadry
+on 14 December. Mahdi's PC test found the bugs listed in E2b; Mahdi labels the fourth set (WP14) blind. The
+release (E3) waits for the paper step.
 
 | Pull request | Work package | Content |
 | --- | --- | --- |
@@ -379,6 +380,13 @@ run (E2), so table T5 keeps the final run's reader until Mahdi decides (G1).
     `python` on PATH; without imbalanced-learn there, both missed the oversampling scripts. Both now run with
     their own Python first on PATH (`b07eb91`), which restores the 5 December result. Deepchecks' predictive power
     score is not seeded: two runs of the same code differ on 39 of 322 cases, its rates by up to 3 points.
+- [ ] **E2b. Main bugs from Mahdi's PC test** — Mahdi (*Main bugs plan v2*, decisions J1 to J4 approved
+  14 December 2026). Two crashes fixed in #52. M3 to M5 in their own pull request: a whole-number target with
+  more than 10 values one apart is a number, and the user can choose (`task=`, `--task`, Advanced options); a
+  missing score says why and what to try; a fix that takes away more than half of the test rows is pointed
+  out; "the smallest class"; pandas 4 casts in the benchmark tables. No number of the paper changes. Next, M1
+  and M2 (a guessed hidden ID must repeat, and must not stand in for the target), then the rerun of everything
+  a data check feeds (J3).
 - [ ] **E3. Release** — Mahdi. Authors' names, emails, affiliations and ORCIDs in `pyproject.toml` and
   `CITATION.cff` (still "YOUR NAME"); final related-work check in the week before submission; version `0.1.0` in
   both files (with `date-released`), CHANGELOG release section; repository public; Zenodo connected **before**
