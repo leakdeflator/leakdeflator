@@ -346,9 +346,11 @@ run (E2), so table T5 keeps the final run's reader until Mahdi decides (G1).
   one. `results/script_checks/leakverity_real/notes.md`.
 - [ ] **The fourth set** (`results/script_checks/fourth_set/`): 30 fresh notebooks, the reader frozen and run
   once. Labels committed on 14 December 2026: drafted by Claude without the frozen output, confirmed by Mahdi
-  (how, and the rules R1 to R4, in the set's `README.md`). Next: open `frozen_output.csv` and count (rules.md,
-  point 8). Later: a second, independent reader chosen with Dr. Kadry labels the same notebooks blind. The FSE
-  2026 request is drafted and waits to be sent.
+  (how, and the rules R1 to R4, in the set's `README.md`). Scored on 14 December 2026 (`results.md`): found
+  preprocessing 8 of 10 (1 false alarm of 20), overlap 3 of 4 (0 of 26), test set used to choose 2 of 5 (3 of 5
+  with "possible"; 3 false alarms of 25). #53's candidate reader, scored apart: 3 of 5 with 7 false alarms; its
+  merge waits for Mahdi's decision on G4. Later: a second, independent reader chosen with Dr. Kadry labels the
+  same notebooks blind. The FSE 2026 request is drafted and waits to be sent.
 - [ ] **Ticket 8. Code leaks as players of the Shapley game** — kept for version 0.2 (Mahdi, 14 December 2026). It
   changes a fixed decision (script findings take no share of the inflation). Evaluated in WP12: it moves no
   benchmark, and needs the replay within 0.01 on every pair first.
