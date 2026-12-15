@@ -393,6 +393,11 @@ run (E2), so table T5 keeps the final run's reader until Mahdi decides (G1).
   No number of the paper changes. Next, M1
   and M2 (a guessed hidden ID must repeat, and must not stand in for the target), then the rerun of everything
   a data check feeds (J3).
+- [~] **E2c. A demo with planted leaks** — Mohammad (branch `planted-leaks-demo`, 15 December 2026). A third
+  example, `examples/planted_leaks`: made-up hospital visits with three leaks planted on purpose (group leakage,
+  90 copied visits, a target proxy) and a training script with two code leaks, the truth measured from
+  leak-free twins, and `run_demo.py` printing it next to the audit. No code under `src/` changes, and no number
+  of the paper. Needs Mahdi's yes before the merge (*How we work*, 1).
 - [ ] **E3. Release** — Mahdi. Authors' names, emails, affiliations and ORCIDs in `pyproject.toml` and
   `CITATION.cff` (still "YOUR NAME"); final related-work check in the week before submission; version `0.1.0` in
   both files (with `date-released`), CHANGELOG release section; repository public; Zenodo connected **before**
