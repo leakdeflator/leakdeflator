@@ -155,6 +155,9 @@ hidden-group rules (M1, M2) are fixed and the benchmark is run again; it will al
   T3 and the LeakBench figures come from the judged run (`results/detection`).
 
 ### Fixed
+- The window's tests free the Tk objects they leave behind straight away, on the main thread. Freed later in another
+  thread, they made Tcl fail to read its own files on Windows in about one run in five since the tests run in
+  parallel (`tests/conftest.py`).
 - The Student data's grade (0 to 20) was read as 18 categories and scored with ROC AUC, which needs test rows of
   every category, so no score could be computed. The answer page showed only dashes, "n/a" and "nan", and a
   warning blamed too few test rows. A missing score now comes with its real reason and what to try, under the
