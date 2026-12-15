@@ -400,11 +400,16 @@ run (E2), so table T5 keeps the final run's reader until Mahdi decides (G1).
   purpose (group leakage, 90 copied visits, a target proxy) and a training script with two code leaks, the
   truth measured from leak-free twins, and `run_demo.py` printing it next to the audit. No code under `src/` changes, and no number
   of the paper. Merged before Mahdi's review; he looks at it after the fact.
-- [ ] **E3. Release** — Mahdi. Authors' names, emails, affiliations and ORCIDs in `pyproject.toml` and
-  `CITATION.cff` (still "YOUR NAME"); final related-work check in the week before submission; version `0.1.0` in
-  both files (with `date-released`), CHANGELOG release section; repository public; Zenodo connected **before**
-  the tag; tag `v0.1.0` and GitHub release; DOI in `README.md` and `CITATION.cff`; PyPI upload by an author with
-  their own account. *Depends on:* E1, E2.
+- [x] **E3a. Release candidate v0.1.0rc1** — Mahdi (16 December 2026; *First release plan v2*). Version
+  `0.1.0rc1` in `pyproject.toml`, `__init__.py` and `CITATION.cff` (with `date-released`); the three authors,
+  their emails and affiliation in both files (ORCIDs later); CHANGELOG release section; README and user guide
+  install the tag; tag `v0.1.0rc1` and a GitHub release marked pre-release. No PyPI, no Zenodo: those come
+  with 0.1.0. Also in it: leftover Tk objects collected after every window test, on the main thread, for the
+  Windows CI failures seen since the tests run in parallel. Report Draft 3 describes this version.
+- [ ] **E3. Release v0.1.0** — Mahdi. ORCIDs in `pyproject.toml` and `CITATION.cff`; final related-work check in
+  the week before submission; version `0.1.0` in both files (with `date-released`), CHANGELOG release section;
+  Zenodo connected **before** the tag; tag `v0.1.0` and GitHub release; DOI in `README.md` and `CITATION.cff`;
+  PyPI upload by an author with their own account. *Depends on:* E1, E2 (M1, M2 and J3 included).
 - [ ] **E4. Paper text and submission** — Mahdi. Written from the final numbers with every limit listed below;
   SoftwareX: a short paper (3,000-word limit) and the open-source code (GitHub only in the code metadata
   table). *Depends on:* E2, E3.

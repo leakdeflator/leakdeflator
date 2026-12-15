@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [0.1.0rc1] - 2026-12-16
+
+The first release candidate: what version 0.1.0 will be, frozen for review. Version 0.1.0 follows once the
+hidden-group rules (M1, M2) are fixed and the benchmark is run again; it will also be on PyPI and Zenodo.
+
 ### Added
 - A third example, `examples/hospital_visits`: made-up hospital visits with three leaks planted on purpose (group
   leakage, copied visits, a target proxy) and a training script with two code leaks. `make_data.py` also measures
