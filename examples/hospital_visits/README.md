@@ -1,4 +1,4 @@
-# Case study 3: leaks planted on purpose
+# Case study 3: hospital visits, with leaks planted on purpose
 
 **Data:** made up by `make_data.py`, so it can be shared freely. 450 patients and their 2,791 hospital
 visits (90 of them repeated, see below). Target: `readmitted` (0 or 1). The split is the `split` column of the

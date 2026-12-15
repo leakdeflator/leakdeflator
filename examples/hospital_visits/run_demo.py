@@ -1,4 +1,4 @@
-"""The planted-leaks demo: audit the made-up hospital data and its training script, then hold the answer
+"""The hospital-visits demo: audit the made-up hospital data and its training script, then hold the answer
 next to the truth that make_data.py measured.
 
 Run from this folder:  python run_demo.py      (about 30 s)

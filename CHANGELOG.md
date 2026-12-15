@@ -3,7 +3,7 @@
 ## [Unreleased]
 
 ### Added
-- A third example, `examples/planted_leaks`: made-up hospital visits with three leaks planted on purpose (group
+- A third example, `examples/hospital_visits`: made-up hospital visits with three leaks planted on purpose (group
   leakage, copied visits, a target proxy) and a training script with two code leaks. `make_data.py` also measures
   the true inflation and each leak's true Shapley share from leak-free twins, and `run_demo.py` prints them next
   to the audit. Built as a demo for the presentation.

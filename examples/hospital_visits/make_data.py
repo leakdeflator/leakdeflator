@@ -1,4 +1,4 @@
-"""Build the planted-leaks demo: a made-up hospital data set with three leaks we put in on purpose.
+"""Build the hospital-visits demo: a made-up hospital data set with three leaks we put in on purpose.
 
 Because we made the data, we know the right answer. The same patients are also written out without any leak,
 so the score a leak-free model really gets can be measured, and compared with what LeakDeflator says.
