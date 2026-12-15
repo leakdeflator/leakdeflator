@@ -1,0 +1,25 @@
+{
+  "planted": {
+    "group_leakage": "450 patients, split by visit: most patients have visits on both sides",
+    "exact_duplicates": "90 training visits copied into the test part (the last 90 rows of the file)",
+    "target_proxy": "followup_call_booked agrees with readmitted on 88% of visits"
+  },
+  "rows": 2791,
+  "test_rows": 727,
+  "truth": {
+    "auc_with_all_leaks": 0.924,
+    "auc_without_leaks": 0.638,
+    "inflation": 0.286,
+    "shapley_shares": {
+      "group": 0.055,
+      "copies": 0.012,
+      "proxy": 0.22
+    },
+    "each_leak_alone": {
+      "group": 0.079,
+      "copies": 0.002,
+      "proxy": 0.264
+    },
+    "rounds": 20
+  }
+}
