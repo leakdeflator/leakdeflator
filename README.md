@@ -4,20 +4,21 @@
 
 LeakDeflator audits a dataset and its train/test split for data leakage. It fixes each leak it finds, re-scores the model, and splits the inflation between the leakage types with Shapley values. It works from files alone, so it can audit work done in any language or tool, and its desktop interface needs no programming.
 
-> Status: early development (v0.1.0.dev0), not yet released. The ten detectors, the script check, the re-scoring engine, the Shapley game with pairwise interactions, bootstrap confidence intervals, file loading, reproducible reports, reviewer mode, the command line and the desktop interface are in place, and the benchmark results are final (December 2026).
+> Status: release candidate v0.1.0rc1 (16 December 2026). The ten detectors, the script check, the re-scoring engine, the Shapley game with pairwise interactions, bootstrap confidence intervals, file loading, reproducible reports, reviewer mode, the command line and the desktop interface are in place. Version 0.1.0 follows once two rules of the hidden-group check are fixed and the benchmark is run again; it will also be on PyPI.
 
 **New here?** The [user guide](docs/README.md) explains everything in the desktop window, with screenshots, for
-people who do not program. The [examples](examples/README.md) are two real cases with their results.
+people who do not program. The [examples](examples/README.md) are three cases with their results: two real ones and one with leaks
+planted on purpose, so its right answer is known.
 
 **Working on the project?** Start with the [roadmap](ROADMAP.md): what is done, what comes next, and how the
 authors work.
 
 ## Installation
 
-Until the first release is on PyPI, install it from GitHub:
+Until the first release is on PyPI, install the release candidate from GitHub:
 
 ```bash
-pip install "leakdeflator[gui] @ git+https://github.com/leakdeflator/leakdeflator.git"
+pip install "leakdeflator[gui] @ git+https://github.com/leakdeflator/leakdeflator.git@v0.1.0rc1"
 ```
 
 After the release:

@@ -36,8 +36,8 @@ You need Python 3.10 or newer.
    pip install "leakdeflator[gui]"
    ```
 
-   Until the first release is on PyPI, install it from the repository instead:
-   `pip install "leakdeflator[gui] @ git+https://github.com/leakdeflator/leakdeflator.git"`.
+   Until the first release is on PyPI, install the release candidate from the repository instead:
+   `pip install "leakdeflator[gui] @ git+https://github.com/leakdeflator/leakdeflator.git@v0.1.0rc1"`.
 
 ## Open the window
 

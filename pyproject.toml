@@ -4,12 +4,16 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "leakdeflator"
-version = "0.1.0.dev0"
+version = "0.1.0rc1"
 description = "Measure how much data leakage inflates a reported ML score and attribute the inflation to each leakage type with Shapley values."
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
-authors = [{ name = "YOUR NAME", email = "your.email@lau.edu" }]
+authors = [
+    { name = "Mahdi Farhat", email = "mahdi.farhat@lau.edu" },
+    { name = "Mohammad Hammoud", email = "mohammad.hammoud14@lau.edu" },
+    { name = "Seifedine Kadry", email = "seifedine.kadry@lau.edu.lb" },
+]
 keywords = ["data leakage", "machine learning", "evaluation", "reproducibility", "shapley values"]
 classifiers = [
     "Programming Language :: Python :: 3",

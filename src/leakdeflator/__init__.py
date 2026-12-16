@@ -21,4 +21,4 @@ from leakdeflator.core.findings import Finding
 from leakdeflator.core.game import GameResult, Player, make_players, run_game, shapley_values
 from leakdeflator.core.state import AuditState
 
-__version__ = "0.1.0.dev0"
+__version__ = "0.1.0rc1"
