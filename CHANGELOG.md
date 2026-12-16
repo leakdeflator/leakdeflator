@@ -34,6 +34,11 @@
 - `results/script_checks/fourth_set/labels.csv`: the fourth set's labels, drafted by Claude without opening the
   frozen output and confirmed by Mahdi (14 December 2026), with the four rules for grey cases (R1 to R4) in the
   set's `README.md`. A second, independent reader is to follow.
+- The fourth set's result (`results/script_checks/fourth_set/results.md`, `benchmarks/score_fourth_set.py`): the
+  frozen reader against the labels finds 8 of 10 preprocessing leaks (1 false alarm of 20), 3 of 4 overlaps (none
+  of 26) and 2 of 5 uses of the test set to choose (3 of 5 with "possible"; 3 false alarms of 25). Each miss and
+  false alarm is explained; a second look at f26, after seeing the output, is reported apart; the candidate reader
+  of #53 is scored apart as development.
 - The script check reads PyTorch. A dataset or loader has a part (from `train=True`, a folder called `train`
   or `test`, `random_split`, the tables it is made from, or its name). `model(batch)` is a prediction,
   `loss.backward()` is one round of training, and a comparison of predictions with the labels is a score.
